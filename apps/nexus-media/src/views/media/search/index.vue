@@ -1747,7 +1747,12 @@ async function loadSearchResults(keepLoading = false, token?: number) {
             seeds_season: item.seeds_season,
             seeds_episode: item.seeds_episode,
             seeds_end_episode: item.seeds_end_episode,
-            filter: { ...filter, episode: [...episodeSet].toSorted() },
+            filter: {
+              ...filter,
+              releasegroup: cleanReleaseGroupOptions(filter.releasegroup),
+              resolution: cleanFilterOptions(filter.resolution),
+              episode: [...episodeSet].toSorted(),
+            },
             torrent_dict: dict,
             activeFilters: {
               // 从“第二季/S02”等搜索词推断默认季，避免第二季页面混入第一季资源。
@@ -2115,6 +2120,34 @@ function getResultTypeLabel(item: any) {
   const direct = String(item.media_type_name || '').trim();
   if (direct && direct !== '未知') return direct;
   return getMediaTypeLabel(getResultTypeKey(item), item.content_profile);
+}
+
+const IGNORED_FILTER_VALUES = new Set(['', '-', 'N/A', 'UNKNOWN', '未知']);
+
+function cleanFilterOptions(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  return values
+    .map((value) => String(value).trim())
+    .filter((value) => !IGNORED_FILTER_VALUES.has(value.toUpperCase()));
+}
+
+function cleanReleaseGroupOptions(values: unknown): string[] {
+  const groups = cleanFilterOptions(values);
+  if (groups.length === 0) return [];
+  const valuesList = Array.isArray(values) ? values : [];
+  const hasUnknown = valuesList.some(
+    (value) => String(value).trim().toUpperCase() === '未知',
+  );
+  return hasUnknown ? [...groups, '未知'] : groups;
+}
+
+function isSeriesResult(item: SearchResultWithFilter) {
+  const type = getResultTypeKey(item).toUpperCase();
+  return (
+    ['ANIME', 'SERIES', 'TV'].includes(type) ||
+    (item.filter.season?.length || 0) > 0 ||
+    (item.filter.episode?.length || 0) > 0
+  );
 }
 
 const METADATA_PROVIDER_LABELS: Record<string, string> = {
@@ -2780,6 +2813,116 @@ async function confirmDownload() {
                       {{ free.name }}
                     </button>
                   </div>
+                  <div
+                    v-if="(item.filter.resolution || []).length > 0"
+                    class="filter-row"
+                  >
+                    <span class="filter-label">分辨率</span>
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      :class="{
+                        on: item.activeFilters.resolution.length === 0,
+                      }"
+                      @click="clearFilterCategory(item, 'resolution')"
+                    >
+                      全部
+                    </button>
+                    <button
+                      v-for="resolution in item.filter.resolution || []"
+                      :key="resolution"
+                      type="button"
+                      class="filter-pill"
+                      :class="{
+                        on: isFilterActive(item, 'resolution', resolution),
+                      }"
+                      @click="toggleFilter(item, 'resolution', resolution)"
+                    >
+                      {{ resolution }}
+                    </button>
+                  </div>
+                  <div
+                    v-if="item.filter.releasegroup.length > 0"
+                    class="filter-row"
+                  >
+                    <span class="filter-label">压制组</span>
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      :class="{
+                        on: item.activeFilters.releasegroup.length === 0,
+                      }"
+                      @click="clearFilterCategory(item, 'releasegroup')"
+                    >
+                      全部
+                    </button>
+                    <button
+                      v-for="group in item.filter.releasegroup"
+                      :key="group"
+                      type="button"
+                      class="filter-pill"
+                      :class="{
+                        on: isFilterActive(item, 'releasegroup', group),
+                      }"
+                      @click="toggleFilter(item, 'releasegroup', group)"
+                    >
+                      {{ group === '未知' ? '无压制组' : group }}
+                    </button>
+                  </div>
+                  <template v-if="isSeriesResult(item)">
+                    <div
+                      v-if="(item.filter.season || []).length > 0"
+                      class="filter-row"
+                    >
+                      <span class="filter-label">季</span>
+                      <button
+                        type="button"
+                        class="filter-pill"
+                        :class="{ on: item.activeFilters.season.length === 0 }"
+                        @click="clearFilterCategory(item, 'season')"
+                      >
+                        全部
+                      </button>
+                      <button
+                        v-for="season in item.filter.season || []"
+                        :key="season"
+                        type="button"
+                        class="filter-pill"
+                        :class="{ on: isFilterActive(item, 'season', season) }"
+                        @click="toggleFilter(item, 'season', season)"
+                      >
+                        {{ season }}
+                      </button>
+                    </div>
+                    <div
+                      v-if="(item.filter.episode || []).length > 0"
+                      class="filter-row"
+                    >
+                      <span class="filter-label">集</span>
+                      <button
+                        type="button"
+                        class="filter-pill"
+                        :class="{
+                          on: item.activeFilters.episode.length === 0,
+                        }"
+                        @click="clearFilterCategory(item, 'episode')"
+                      >
+                        全部
+                      </button>
+                      <button
+                        v-for="episode in item.filter.episode || []"
+                        :key="episode"
+                        type="button"
+                        class="filter-pill"
+                        :class="{
+                          on: isFilterActive(item, 'episode', episode),
+                        }"
+                        @click="toggleFilter(item, 'episode', episode)"
+                      >
+                        {{ episode }}
+                      </button>
+                    </div>
+                  </template>
                 </div>
                 <SearchTorrentTable
                   :item="item"
@@ -3043,9 +3186,10 @@ html.theme-glass .result-card.result-card {
 
 .filter-label {
   flex: none;
-  width: 38px;
+  width: 3.5rem;
   font-size: 13px;
   color: hsl(var(--muted-foreground));
+  white-space: nowrap;
 }
 
 .filter-pill {
