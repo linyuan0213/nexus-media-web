@@ -505,7 +505,9 @@ onUnmounted(() => {
 
 <style scoped>
 .log-list {
-  max-height: 600px;
+  height: calc(100vh - 220px);
+  min-height: 420px;
+  max-height: none;
   overflow: auto;
   overflow-anchor: none;
   font-family: 'SF Mono', Menlo, Monaco, Consolas, monospace;
@@ -606,6 +608,11 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
+  .log-list {
+    height: calc(100dvh - 240px);
+    min-height: 320px;
+  }
+
   .log-header {
     grid-template-columns: 110px 64px 90px 1fr;
     gap: 4px;

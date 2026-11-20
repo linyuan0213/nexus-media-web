@@ -344,7 +344,7 @@ onMounted(fetchData);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="下载器设置" subtitle="管理下载器配置及监控选项">
       <template #actions>
         <NSpace>

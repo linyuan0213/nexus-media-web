@@ -256,7 +256,7 @@ onMounted(fetch);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="目录同步" subtitle="配置目录监控与自动同步转移">
       <template #actions>
         <NButton

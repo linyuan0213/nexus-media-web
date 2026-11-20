@@ -69,6 +69,65 @@ let loadMoreObserver: IntersectionObserver | null = null;
 let scrollCheckFrame = 0;
 const PREF_KEY = 'nexus.discovery.preference';
 
+interface DiscoveryFilterPreference {
+  year?: string;
+  seasonQuarter?: string;
+  weekday?: string;
+  genre?: string;
+  country?: string;
+  sort?: string;
+}
+
+interface DiscoveryOption {
+  label: string;
+  value: string;
+}
+
+interface DiscoveryFacetPreference {
+  genre?: DiscoveryOption[];
+  country?: DiscoveryOption[];
+  sort?: DiscoveryOption[];
+}
+
+interface DiscoverySelectionPreference {
+  feed?: string;
+  provider?: string;
+}
+
+interface DiscoveryPreference {
+  provider?: string;
+  feed?: string;
+  lastRoute?: string;
+  routes?: Record<string, DiscoverySelectionPreference>;
+  filters?: Record<string, DiscoveryFilterPreference>;
+  lastFilters?: DiscoveryFilterPreference;
+  facetOptions?: Record<string, DiscoveryFacetPreference>;
+}
+
+function readPreference(): DiscoveryPreference {
+  try {
+    return JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function filterPreferenceKey(provider: string, feed: string): string {
+  return provider && feed ? `${provider}:${feed}` : '';
+}
+
+function cloneOptions(options?: DiscoveryOption[]): DiscoveryOption[] {
+  return (options || []).map((item) => ({ ...item }));
+}
+
+function ensureSelectedOption(
+  options: DiscoveryOption[],
+  value: string,
+): DiscoveryOption[] {
+  if (!value || options.some((item) => item.value === value)) return options;
+  return [...options, { label: value, value }];
+}
+
 const pageTitleMap: Record<string, string> = {
   DiscoveryAll: '排行榜',
   Ranking: '排行榜',
@@ -89,6 +148,14 @@ const routePreset: Record<string, { feed?: string; provider?: string }> = {
   TmdbMovie: { feed: 'popular_movies', provider: 'tmdb' },
   TmdbTv: { feed: 'popular_tvs', provider: 'tmdb' },
 };
+
+function currentRouteName(): string {
+  return String(route.name || '');
+}
+
+function isDiscoveryRoute(name: string): boolean {
+  return name in routePreset;
+}
 
 const pageTitle = computed(() => pageTitleMap[String(route.name)] || '探索');
 const activeSource = computed(() =>
@@ -151,8 +218,10 @@ const supportsSort = computed(() =>
 const supportsCountry = computed(() =>
   (activeFeedConfig.value?.facets || []).includes('country'),
 );
-const hasGenreOptions = computed(() =>
-  genreOptions.value.some((item) => item.value !== '其他'),
+const hasGenreOptions = computed(
+  () =>
+    Boolean(selectedGenre.value) ||
+    genreOptions.value.some((item) => item.value !== '其他'),
 );
 const yearOptions = computed(() => {
   const current = new Date().getFullYear();
@@ -183,6 +252,7 @@ function selectSeasonQuarter(value: string) {
   if (!selectedYear.value) {
     selectedYear.value = String(new Date().getFullYear());
   }
+  savePreference();
   loadItems(true);
 }
 
@@ -204,15 +274,29 @@ async function loadSources() {
 
 function applyPreset() {
   if (!sources.value.length) return;
-  const preset = routePreset[String(route.name)] || {};
-  let saved: { feed?: string; provider?: string };
-  try {
-    saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-  } catch {
-    saved = {};
-  }
-  const wantedProvider = preset.provider || saved.provider;
-  const wantedFeed = preset.feed || saved.feed;
+  const routeName = currentRouteName();
+  if (!isDiscoveryRoute(routeName)) return;
+  const preference = readPreference();
+  const preset = routePreset[routeName] || {};
+  const remembered = preference.routes?.[routeName];
+  // 兼容旧数据：上次停留的就是当前路由时，沿用其 provider/feed。
+  const lastRouteSelection =
+    !remembered &&
+    preference.lastRoute === routeName &&
+    preference.provider &&
+    preference.feed
+      ? { provider: preference.provider, feed: preference.feed }
+      : undefined;
+  const wantedProvider =
+    remembered?.provider ||
+    lastRouteSelection?.provider ||
+    preset.provider ||
+    preference.provider;
+  const wantedFeed =
+    remembered?.feed ||
+    lastRouteSelection?.feed ||
+    preset.feed ||
+    preference.feed;
   const source =
     sources.value.find((item) => item.provider === wantedProvider) ||
     sources.value[0];
@@ -221,6 +305,8 @@ function applyPreset() {
   const feed =
     source.feeds.find((item) => item.key === wantedFeed) || source.feeds[0];
   activeFeed.value = feed?.key || '';
+  restoreFeedFilters(source.provider, activeFeed.value);
+  savePreference();
 }
 
 let loadSeq = 0;
@@ -308,22 +394,21 @@ async function loadItems(reset = false, force = false) {
       return;
     }
     loadError.value = null;
+    let facetsChanged = false;
     if (supportsSort.value) {
       const feedKey = `${provider}:${feed}`;
       if (sortOptionsFeed.value !== feedKey) {
         const facets: any[] = (result as any)?.facets?.sort || [];
         if (facets.length) {
-          sortOptions.value = facets.map((item) => ({
-            label: String(item.label || item.value),
-            value: String(item.value),
-          }));
-          if (
-            selectedSort.value &&
-            !sortOptions.value.some((item) => item.value === selectedSort.value)
-          ) {
-            selectedSort.value = '';
-          }
+          sortOptions.value = ensureSelectedOption(
+            facets.map((item) => ({
+              label: String(item.label || item.value),
+              value: String(item.value),
+            })),
+            selectedSort.value,
+          );
           sortOptionsFeed.value = feedKey;
+          facetsChanged = true;
         }
       }
     }
@@ -334,22 +419,21 @@ async function loadItems(reset = false, force = false) {
         label: String(item.label || item.value),
         value: String(item.value),
       }));
-      if (reset) {
-        countryOptions.value = nextOptions;
-      } else {
-        const known = new Set(countryOptions.value.map((item) => item.value));
-        countryOptions.value = [
-          ...countryOptions.value,
-          ...nextOptions.filter((item) => !known.has(item.value)),
-        ];
-      }
-      if (
-        selectedCountry.value &&
-        !countryOptions.value.some(
-          (item) => item.value === selectedCountry.value,
-        )
-      ) {
-        selectedCountry.value = '';
+      if (nextOptions.length) {
+        if (reset) {
+          countryOptions.value = nextOptions;
+        } else {
+          const known = new Set(countryOptions.value.map((item) => item.value));
+          countryOptions.value = [
+            ...countryOptions.value,
+            ...nextOptions.filter((item) => !known.has(item.value)),
+          ];
+        }
+        countryOptions.value = ensureSelectedOption(
+          countryOptions.value,
+          selectedCountry.value,
+        );
+        facetsChanged = true;
       }
     }
     if (supportsGenre.value) {
@@ -358,22 +442,19 @@ async function loadItems(reset = false, force = false) {
       if (genreOptionsFeed.value !== feedKey) {
         const facets: any[] = (result as any)?.facets?.genre || [];
         if (facets.length) {
-          genreOptions.value = facets.map((item) => ({
-            label: String(item.label || item.value),
-            value: String(item.value),
-          }));
-          if (
-            selectedGenre.value &&
-            !genreOptions.value.some(
-              (item) => item.value === selectedGenre.value,
-            )
-          ) {
-            selectedGenre.value = '';
-          }
+          genreOptions.value = ensureSelectedOption(
+            facets.map((item) => ({
+              label: String(item.label || item.value),
+              value: String(item.value),
+            })),
+            selectedGenre.value,
+          );
           genreOptionsFeed.value = feedKey;
+          facetsChanged = true;
         }
       }
     }
+    if (facetsChanged) saveFacetOptions(provider, feed);
     const list = result?.items || [];
     const merged = reset ? list : [...items.value, ...list];
     const seen = new Set<string>();
@@ -439,6 +520,7 @@ async function selectProvider(provider: string) {
     sources.value.find((item) => item.provider === provider)?.feeds[0]?.key ||
     '';
   beginTabSwitch();
+  restoreFeedFilters(provider, activeFeed.value);
   savePreference();
   // 等 facets/activeFeedConfig 重新计算后再请求，避免切 tab 仍用旧榜单参数。
   await nextTick();
@@ -447,18 +529,15 @@ async function selectProvider(provider: string) {
 
 function selectSort(value: string) {
   selectedSort.value = value;
+  savePreference();
   loadItems(true);
 }
 
 async function selectFeed(feed: string) {
   if (feed === activeFeed.value) return;
   activeFeed.value = feed;
-  // Top250 等全量榜单不应继承上一个榜单的年份筛选，否则会被过滤成空。
-  selectedYear.value = '';
-  selectedGenre.value = '';
-  selectedCountry.value = '';
-  selectedSort.value = '';
   beginTabSwitch();
+  restoreFeedFilters(activeProvider.value, feed);
   savePreference();
   await nextTick();
   loadItems(true);
@@ -687,30 +766,148 @@ function handleCardSearch(item: DiscoveryApi.Item) {
   });
 }
 
-function savePreference() {
+function saveFacetOptions(provider: string, feed: string) {
+  const key = filterPreferenceKey(provider, feed);
+  if (!key) return;
+  const previous = readPreference();
+  const saved = previous.facetOptions?.[key];
   localStorage.setItem(
     PREF_KEY,
-    JSON.stringify({ provider: activeProvider.value, feed: activeFeed.value }),
+    JSON.stringify({
+      ...previous,
+      facetOptions: {
+        ...previous.facetOptions,
+        [key]: {
+          genre: genreOptions.value.length
+            ? cloneOptions(genreOptions.value)
+            : saved?.genre,
+          country: countryOptions.value.length
+            ? cloneOptions(countryOptions.value)
+            : saved?.country,
+          sort: sortOptions.value.length
+            ? cloneOptions(sortOptions.value)
+            : saved?.sort,
+        },
+      },
+    }),
   );
+}
+
+function savePreference() {
+  const previous = readPreference();
+  const key = filterPreferenceKey(activeProvider.value, activeFeed.value);
+  const current: DiscoveryFilterPreference = {
+    year: selectedYear.value,
+    seasonQuarter: selectedSeasonQuarter.value,
+    weekday: selectedWeekday.value,
+    genre: selectedGenre.value,
+    country: selectedCountry.value,
+    sort: selectedSort.value,
+  };
+  const routeName = currentRouteName();
+  const discoveryRoute = isDiscoveryRoute(routeName);
+  const filters = { ...previous.filters };
+  if (key) filters[key] = current;
+  const routes = { ...previous.routes };
+  if (discoveryRoute) {
+    routes[routeName] = {
+      provider: activeProvider.value,
+      feed: activeFeed.value,
+    };
+  }
+  const facetOptions = { ...previous.facetOptions };
+  if (key) {
+    const saved = facetOptions[key];
+    facetOptions[key] = {
+      genre: genreOptions.value.length
+        ? cloneOptions(genreOptions.value)
+        : saved?.genre,
+      country: countryOptions.value.length
+        ? cloneOptions(countryOptions.value)
+        : saved?.country,
+      sort: sortOptions.value.length
+        ? cloneOptions(sortOptions.value)
+        : saved?.sort,
+    };
+  }
+  localStorage.setItem(
+    PREF_KEY,
+    JSON.stringify({
+      provider: activeProvider.value,
+      feed: activeFeed.value,
+      lastRoute: discoveryRoute ? routeName : previous.lastRoute,
+      routes,
+      filters,
+      lastFilters: current,
+      facetOptions,
+    }),
+  );
+}
+
+function restoreFeedFilters(provider: string, feed: string) {
+  const preference = readPreference();
+  const key = filterPreferenceKey(provider, feed);
+  const savedState = key ? preference.filters?.[key] : undefined;
+  const sameSelection =
+    preference.provider === provider && preference.feed === feed;
+  const state =
+    savedState || (sameSelection ? preference.lastFilters : undefined);
+  selectedYear.value = state?.year || '';
+  selectedSeasonQuarter.value =
+    state?.seasonQuarter || currentSeason().split('-q')[1] || '1';
+  selectedWeekday.value = state?.weekday || '';
+  selectedGenre.value = state?.genre || '';
+  selectedCountry.value = state?.country || '';
+  selectedSort.value = state?.sort || '';
+  const options = key ? preference.facetOptions?.[key] : undefined;
+  genreOptions.value = ensureSelectedOption(
+    cloneOptions(options?.genre),
+    selectedGenre.value,
+  );
+  countryOptions.value = ensureSelectedOption(
+    cloneOptions(options?.country),
+    selectedCountry.value,
+  );
+  sortOptions.value = ensureSelectedOption(
+    cloneOptions(options?.sort),
+    selectedSort.value,
+  );
+  genreOptionsFeed.value = '';
+  sortOptionsFeed.value = '';
 }
 
 function selectYear(value: string) {
   selectedYear.value = value;
+  savePreference();
   loadItems(true);
 }
 
 function selectWeekday(value: string) {
   selectedWeekday.value = value;
+  savePreference();
   loadItems(true);
 }
 
 function selectGenre(value: string) {
   selectedGenre.value = value;
+  savePreference();
   loadItems(true);
 }
 
 function selectCountry(value: string) {
   selectedCountry.value = value;
+  savePreference();
+  loadItems(true);
+}
+
+function resetDiscoveryFilters() {
+  selectedYear.value = '';
+  selectedSeasonQuarter.value = currentSeason().split('-q')[1] || '1';
+  selectedWeekday.value = '';
+  selectedGenre.value = '';
+  selectedCountry.value = '';
+  selectedSort.value = '';
+  savePreference();
   loadItems(true);
 }
 
@@ -775,7 +972,8 @@ watch(
 
 watch(
   () => route.name,
-  async () => {
+  async (name) => {
+    if (!isDiscoveryRoute(String(name || ''))) return;
     applyPreset();
     await nextTick();
     loadItems(true);
@@ -828,6 +1026,17 @@ onUnmounted(() => {
   <div class="p-4">
     <PageHeader :title="pageTitle" subtitle="按来源浏览榜单、季度新番与新剧">
       <template #actions>
+        <NButton
+          aria-label="重置"
+          title="重置"
+          :disabled="loading"
+          @click="resetDiscoveryFilters"
+        >
+          <template #icon>
+            <IconifyIcon icon="lucide:rotate-ccw" class="size-4" />
+          </template>
+          <span>重置</span>
+        </NButton>
         <NButton
           aria-label="刷新"
           title="刷新"
@@ -1151,6 +1360,19 @@ onUnmounted(() => {
   border-radius: 0.75rem;
 }
 
+html.theme-glass .discovery-filter.discovery-filter.discovery-filter {
+  background:
+    linear-gradient(135deg, hsl(var(--primary) / 5%), transparent 58%),
+    hsl(var(--glass-surface) / calc(var(--glass-card-opacity) * 0.52));
+  border-color: hsl(
+    var(--glass-card-border) / calc(var(--glass-card-border-opacity) * 0.7)
+  );
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 45%),
+    0 16px 36px -26px hsl(var(--glass-shadow-color) / 28%);
+  backdrop-filter: blur(20px) saturate(145%);
+}
+
 .filter-row {
   display: flex;
   gap: 0.9rem;
@@ -1290,6 +1512,38 @@ onUnmounted(() => {
     color 0.15s ease,
     background-color 0.15s ease,
     border-color 0.15s ease;
+}
+
+html.theme-glass .discovery-filter .year-tab.year-tab {
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  border-color: hsl(var(--border) / 55%);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html.theme-glass .discovery-filter .year-tab.year-tab:hover {
+  background: hsl(var(--primary) / 8%);
+  border-color: hsl(var(--primary) / 24%);
+}
+
+html.theme-glass .discovery-filter .year-tab.year-tab.active {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 14%);
+  border-color: hsl(var(--primary) / 32%);
+}
+
+html.theme-glass .discovery-filter .feed-toggle.feed-toggle {
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html.theme-glass .discovery-filter .feed-toggle.feed-toggle:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--accent));
 }
 
 .year-tab:hover {

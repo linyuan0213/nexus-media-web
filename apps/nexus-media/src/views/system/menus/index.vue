@@ -385,7 +385,7 @@ onMounted(fetchData);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="菜单管理" subtitle="管理系统菜单结构、路由及权限">
       <template #actions>
         <NButton @click="resetModalShow = true">

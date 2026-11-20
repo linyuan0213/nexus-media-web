@@ -50,6 +50,13 @@ import { requestClient } from '#/api/request';
 import EmptyState from '#/components/empty/EmptyState.vue';
 import PathPickerModal from '#/components/media/PathPickerModal.vue';
 import PageHeader from '#/components/page/PageHeader.vue';
+import {
+  PluginBadge,
+  PluginCard,
+  PluginPage,
+  PluginState,
+  PluginToolbar,
+} from '#/components/plugin';
 import SubscribeDefaultSettingModal from '#/components/subscribe/SubscribeDefaultSettingModal.vue';
 import SubscribeEditModal from '#/components/subscribe/SubscribeEditModal.vue';
 import SubscriptionDeleteModal from '#/components/subscribe/SubscriptionDeleteModal.vue';
@@ -102,6 +109,13 @@ const host = {
   HeroSection,
   MediaDetailInfo,
   PageHeader,
+  PluginUI: {
+    Badge: PluginBadge,
+    Card: PluginCard,
+    Page: PluginPage,
+    State: PluginState,
+    Toolbar: PluginToolbar,
+  },
   RenameFormatBuilder,
   PathPickerModal,
   SubscribeDefaultSettingModal,

@@ -722,7 +722,7 @@ onMounted(async () => {
 
 @media (max-width: 640px) {
   .history-page {
-    padding: 10px;
+    padding: 1rem;
   }
 
   .stats {

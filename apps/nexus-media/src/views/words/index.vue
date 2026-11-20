@@ -353,7 +353,7 @@ onMounted(fetchData);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="自定义识别词">
       <template #actions>
         <NSpace>

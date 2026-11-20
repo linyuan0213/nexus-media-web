@@ -1,10 +1,17 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { IconifyIcon } from '@vben/icons';
 
-import { NButton, NPagination, NSpin, NTab, NTabs } from 'naive-ui';
+import { NButton, NSpin } from 'naive-ui';
 
 import {
   deleteSubscriptionHistoryApi,
@@ -12,6 +19,7 @@ import {
   redoSubscriptionHistoryApi,
 } from '#/api';
 import EmptyState from '#/components/empty/EmptyState.vue';
+import MediaCard from '#/components/media/MediaCard.vue';
 import PageHeader from '#/components/page/PageHeader.vue';
 import SubscriptionDeleteModal from '#/components/subscribe/SubscriptionDeleteModal.vue';
 import {
@@ -20,17 +28,18 @@ import {
   getContentProfileMediaType,
   getContentProfileOptions,
 } from '#/plugin-framework/loader';
-import { useSubscriptionStore } from '#/store';
 import { useAppNotification } from '#/utils/notify';
-
-import HistoryCard from './components/HistoryCard.vue';
 
 const route = useRoute();
 const router = useRouter();
-const subscriptionStore = useSubscriptionStore();
 const notification = useAppNotification();
 
 const loading = ref(false);
+const loadingMore = ref(false);
+const allItems = ref<any[]>([]);
+const loadMoreEl = ref<HTMLElement | null>(null);
+const requestSeq = ref(0);
+let loadMoreObserver: IntersectionObserver | null = null;
 const deleteModalShow = ref(false);
 const deleteTarget = ref<any>(null);
 const currentPage = ref(1);
@@ -108,13 +117,14 @@ function handleTypeChange(value: string) {
   if (value === activeKey.value) return;
   activeKey.value = value;
   currentPage.value = 1;
-  fetchData();
+  fetchData(true);
 }
 
 const historyList = computed(() => {
-  return subscriptionStore.subscriptionHistory.map((item: any) => ({
+  return allItems.value.map((item: any) => ({
     id: (item.ID ?? item.id) as number | string,
     title: (item.NAME ?? item.title ?? item.name ?? '') as string,
+    name: (item.NAME ?? item.title ?? item.name ?? '') as string,
     year: (item.YEAR ?? item.year ?? '') as string,
     season: (item.SEASON ?? item.season ?? '') as string,
     tmdbid: (item.TMDBID ?? item.tmdbid ?? '') as string,
@@ -128,7 +138,12 @@ const historyList = computed(() => {
     provider_label: (item.provider_label ??
       item.PROVIDER_LABEL ??
       '') as string,
+    source_label: (item.provider_label ?? item.PROVIDER_LABEL ?? '') as string,
     image: (item.IMAGE ?? item.image ?? '') as string,
+    content_profile: (item.content_profile ??
+      item.CONTENT_PROFILE ??
+      item._historyProfile ??
+      filterProfile.value) as string,
     total: (item.TOTAL ?? item.total ?? 0) as number,
     start: (item.START ?? item.start ?? 0) as number,
     desc: (item.DESC ?? item.desc ?? '') as string,
@@ -142,31 +157,66 @@ const historyList = computed(() => {
   }));
 });
 
-const pageCount = computed(() =>
-  Math.max(1, Math.ceil(total.value / pageSize)),
-);
+const hasMore = computed(() => historyList.value.length < total.value);
 
-async function fetchData() {
-  loading.value = true;
+async function fetchData(reset = false) {
+  if (!reset && (loading.value || loadingMore.value || !hasMore.value)) {
+    return;
+  }
+  const page = reset ? 1 : currentPage.value;
+  const seq = requestSeq.value + 1;
+  requestSeq.value = seq;
+  if (reset) {
+    currentPage.value = 1;
+    allItems.value = [];
+    loading.value = true;
+  } else {
+    loadingMore.value = true;
+  }
   try {
     const res = await getSubscriptionHistoryApi(
       filterType.value,
       filterProfile.value,
-      currentPage.value,
+      page,
       pageSize,
     );
-    subscriptionStore.setSubscriptionHistory(res.items || []);
+    if (seq !== requestSeq.value) return;
+    const incoming = Array.isArray(res.items) ? res.items : [];
+    if (reset) {
+      allItems.value = incoming;
+    } else {
+      const merged = new Map<string, any>();
+      for (const item of [...allItems.value, ...incoming]) {
+        merged.set(String(item.ID ?? item.id), item);
+      }
+      allItems.value = [...merged.values()];
+    }
     total.value = res.total || 0;
-    currentPage.value = res.page || 1;
+    currentPage.value = page + 1;
   } finally {
-    loading.value = false;
+    if (seq === requestSeq.value) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
-function handlePageChange(page: number) {
-  if (page === currentPage.value) return;
-  currentPage.value = page;
-  fetchData();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+function loadMore() {
+  if (hasMore.value && !loading.value && !loadingMore.value) {
+    fetchData(false);
+  }
+}
+
+function setupLoadMoreObserver() {
+  loadMoreObserver?.disconnect();
+  if (!loadMoreEl.value) return;
+  loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadMore();
+    },
+    { rootMargin: '320px 0px' },
+  );
+  loadMoreObserver.observe(loadMoreEl.value);
 }
 
 async function handleReRss(item: any) {
@@ -177,7 +227,7 @@ async function handleReRss(item: any) {
       item.profile || filterProfile.value,
     );
     notification.success('重新订阅成功');
-    await fetchData();
+    await fetchData(true);
   } catch (error: any) {
     notification.error('重新订阅失败', { description: error?.message || '' });
   }
@@ -193,7 +243,7 @@ async function confirmDelete() {
   try {
     await deleteSubscriptionHistoryApi(deleteTarget.value.id);
     notification.success('已删除');
-    await fetchData();
+    await fetchData(true);
   } catch (error: any) {
     notification.error('删除失败', { description: error?.message || '' });
   } finally {
@@ -202,7 +252,23 @@ async function confirmDelete() {
   }
 }
 
-onMounted(fetchData);
+onMounted(async () => {
+  await fetchData(true);
+  await nextTick();
+  setupLoadMoreObserver();
+});
+
+watch(
+  () => historyList.value.length,
+  async () => {
+    await nextTick();
+    setupLoadMoreObserver();
+  },
+);
+
+onBeforeUnmount(() => {
+  loadMoreObserver?.disconnect();
+});
 </script>
 
 <template>
@@ -213,19 +279,19 @@ onMounted(fetchData);
       </template>
     </PageHeader>
 
-    <NTabs
-      :value="activeKey"
-      type="segment"
-      class="history-tabs"
-      @update:value="handleTypeChange"
-    >
-      <NTab
+    <div class="subscription-tabs">
+      <button
         v-for="tab in historyTabs"
         :key="tab.key"
-        :name="tab.key"
-        :tab="tab.label"
-      />
-    </NTabs>
+        type="button"
+        class="subscription-tab"
+        :class="{ 'is-active': activeKey === tab.key }"
+        :aria-selected="activeKey === tab.key"
+        @click="handleTypeChange(tab.key)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
 
     <NSpin :show="loading">
       <div v-if="historyList.length > 0" class="history-layout">
@@ -233,24 +299,32 @@ onMounted(fetchData);
           <IconifyIcon icon="lucide:history" class="h-4 w-4" />
           <span>共 {{ total }} 条记录</span>
         </div>
-        <div class="history-list">
-          <HistoryCard
+        <div class="subscription-history-grid">
+          <MediaCard
             v-for="item in historyList"
+            :id="item.id"
             :key="item.id"
-            :item="item"
+            :title="item.title"
+            :year="item.year"
+            :poster="item.image"
+            :type="item.type"
+            :content-profile="item.content_profile"
+            :profile="item.profile"
+            :anchor-provider="item.anchor_provider"
+            :anchor-external-id="item.anchor_external_id"
+            :source-label="item.provider_label"
+            history-mode
             @re-rss="handleReRss"
             @delete="handleDelete"
           />
         </div>
-        <div v-if="total > pageSize" class="history-pagination">
-          <NPagination
-            :page="currentPage"
-            :page-count="pageCount"
-            :page-size="pageSize"
-            :page-slot="5"
-            size="small"
-            @update:page="handlePageChange"
-          />
+        <div
+          v-if="historyList.length > 0"
+          ref="loadMoreEl"
+          class="history-load-more"
+        >
+          <span v-if="loadingMore">加载中…</span>
+          <span v-else-if="!hasMore">已经到底了</span>
         </div>
       </div>
       <EmptyState
@@ -271,8 +345,52 @@ onMounted(fetchData);
 </template>
 
 <style scoped>
-.history-tabs {
-  margin-top: 1rem;
+.subscription-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.25rem;
+  margin-top: 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: hsl(var(--muted) / 38%);
+  border: 1px solid hsl(var(--border) / 60%);
+  border-radius: 10px;
+}
+
+.subscription-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.subscription-tab {
+  flex: 0 0 auto;
+  padding: 0.32rem 0.8rem;
+  font: inherit;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.subscription-tab:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--primary) / 6%);
+}
+
+.subscription-tab.is-active {
+  font-weight: 600;
+  color: hsl(var(--primary));
+  background: hsl(var(--card) / 72%);
+  border-color: hsl(var(--primary) / 24%);
+  box-shadow: 0 1px 3px hsl(var(--foreground) / 6%);
 }
 
 .history-layout {
@@ -288,20 +406,31 @@ onMounted(fetchData);
   color: hsl(var(--muted-foreground));
 }
 
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.history-pagination {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 1rem;
+.subscription-history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1rem;
 }
 
 @media (max-width: 640px) {
-  .history-list {
+  .subscription-history-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+
+.history-load-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+@media (max-width: 640px) {
+  .subscription-history-grid {
     gap: 0.5rem;
   }
 }

@@ -10,6 +10,8 @@ import {
   NFormItem,
   NInput,
   NModal,
+  NRadioButton,
+  NRadioGroup,
   NSelect,
   NSpace,
   NTag,
@@ -390,7 +392,7 @@ function handleConfirm() {
             <NFormItem label="自定义搜索词">
               <NInput
                 v-model:value="form.keyword"
-                placeholder="留空使用TMDB数据"
+                placeholder="留空使用当前元数据"
               />
             </NFormItem>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

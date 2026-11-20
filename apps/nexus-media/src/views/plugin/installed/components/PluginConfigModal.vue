@@ -76,6 +76,17 @@ async function loadConfig() {
         value: String(server.id),
       }),
     );
+    for (const field of fields.value) {
+      const value = config.value[field.key];
+      if (
+        (value === undefined || value === null || value === '') &&
+        field.default !== undefined
+      ) {
+        config.value[field.key] = Array.isArray(field.default)
+          ? [...field.default]
+          : field.default;
+      }
+    }
     // multi_select 字段兼容旧数据（逗号分隔的字符串转数组）
     for (const field of fields.value) {
       if (field.type === 'multi_select') {
@@ -93,6 +104,18 @@ async function loadConfig() {
     loading.value = false;
   }
 }
+
+const visibleFields = computed(() =>
+  fields.value.filter((field: any) => {
+    const rule = field.show_if;
+    if (!rule?.key) return true;
+    const current = config.value[rule.key];
+    if (Array.isArray(rule.value)) {
+      return rule.value.map(String).includes(String(current));
+    }
+    return String(current) === String(rule.value);
+  }),
+);
 
 const isIndexerPlugin = computed(() =>
   fields.value.some((field) => field.key === 'base_url'),
@@ -184,7 +207,7 @@ watch(
         <span class="text-sm text-muted-foreground">该插件无需配置</span>
       </div>
       <NForm v-else label-placement="left" :label-width="120">
-        <template v-for="field in fields" :key="field.key">
+        <template v-for="field in visibleFields" :key="field.key">
           <NFormItem>
             <template #label>
               <NTooltip v-if="field.help" trigger="hover">

@@ -31,6 +31,7 @@ import { formatPix, formatRestype } from '#/utils/subscribe';
 
 interface Props {
   item: Record<string, any>;
+  mode?: 'history' | 'subscription';
   type: 'anime' | 'movie' | 'tv';
   typeLabel?: string;
   filterRuleMap?: Record<string, string>;
@@ -40,15 +41,18 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   filterRuleMap: () => ({}),
   downloadSettingMap: () => ({}),
+  mode: 'subscription',
   typeLabel: '',
 });
 
 const emit = defineEmits<{
   (
-    e: 'click' | 'delete' | 'edit' | 'refresh' | 'search',
+    e: 'click' | 'delete' | 'edit' | 'refresh' | 'reRss' | 'search',
     item: Record<string, any>,
   ): void;
 }>();
+
+const isHistory = computed(() => props.mode === 'history');
 
 const stateDotMap: Record<string, string> = {
   D: 'bg-yellow-500',
@@ -369,7 +373,11 @@ onMounted(ensureOutsideListener);
 <template>
   <div
     class="shc"
-    :class="{ 'is-expanded': isPopup, 'shc--flip-left': flipLeft }"
+    :class="{
+      'is-expanded': isPopup,
+      'is-history': isHistory,
+      'shc--flip-left': flipLeft,
+    }"
     @mouseenter="onCardEnter"
   >
     <!-- 移动端浮层遮罩 -->
@@ -387,7 +395,7 @@ onMounted(ensureOutsideListener);
       />
 
       <!-- 状态角标 -->
-      <div class="shc-state-badge">
+      <div v-if="!isHistory" class="shc-state-badge">
         <span
           class="inline-block w-1.5 h-1.5 rounded-full"
           :class="stateDot"
@@ -396,7 +404,7 @@ onMounted(ensureOutsideListener);
       </div>
 
       <!-- 评分角标 -->
-      <div v-if="voteText" class="shc-vote-badge">
+      <div v-if="!isHistory && voteText" class="shc-vote-badge">
         <IconifyIcon icon="lucide:star" class="shc-vote-icon" />
         {{ voteText }}
       </div>
@@ -407,7 +415,7 @@ onMounted(ensureOutsideListener);
         <div class="shc-poster-title" :title="captionTitle">
           {{ captionTitle }}
         </div>
-        <div v-if="showProgress" class="shc-poster-progress">
+        <div v-if="!isHistory && showProgress" class="shc-poster-progress">
           <div class="shc-progress-track">
             <div
               class="shc-progress-fill"
@@ -417,7 +425,7 @@ onMounted(ensureOutsideListener);
         </div>
         <!-- 归属用户胶囊（管理员视角） -->
         <div
-          v-if="ownerName"
+          v-if="!isHistory && ownerName"
           class="shc-owner-pill"
           :title="`订阅者：${ownerName}`"
         >
@@ -453,7 +461,7 @@ onMounted(ensureOutsideListener);
           </div>
 
           <!-- 集数进度 -->
-          <div v-if="showProgress" class="shc-progress-row">
+          <div v-if="!isHistory && showProgress" class="shc-progress-row">
             <span class="shc-progress-num">已下载 {{ progressText }}</span>
             <div class="shc-progress-track flex-1">
               <div
@@ -590,7 +598,27 @@ onMounted(ensureOutsideListener);
         </div>
 
         <!-- 操作栏 -->
-        <div class="shc-actions">
+        <div v-if="isHistory" class="shc-actions">
+          <button
+            type="button"
+            class="shc-btn-primary"
+            @click.stop="emit('reRss', item)"
+          >
+            <IconifyIcon icon="lucide:rotate-cw" class="shc-btn-icon" />
+            <span>重新订阅</span>
+          </button>
+          <div class="shc-action-icons">
+            <button
+              type="button"
+              class="shc-icon-btn shc-icon-btn-danger"
+              title="删除历史"
+              @click.stop="emit('delete', item)"
+            >
+              <IconifyIcon icon="lucide:trash-2" class="shc-btn-icon" />
+            </button>
+          </div>
+        </div>
+        <div v-else class="shc-actions">
           <button
             type="button"
             class="shc-btn-primary"
@@ -632,6 +660,12 @@ onMounted(ensureOutsideListener);
 </template>
 
 <style scoped>
+.shc.is-history .shc-overview,
+.shc.is-history .shc-section,
+.shc.is-history .shc-setting-row {
+  display: none;
+}
+
 .shc {
   position: relative;
   display: flex;

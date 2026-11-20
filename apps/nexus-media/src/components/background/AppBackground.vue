@@ -86,14 +86,14 @@ onBeforeUnmount(() => {
 
 .app-background__image {
   position: absolute;
-  inset: -4%;
-  width: 108%;
-  height: 108%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center;
   opacity: 0.78;
   filter: blur(var(--app-background-blur, 12px)) saturate(82%) brightness(0.9);
-  transform: scale(1.04);
+  transform: scale(1.08);
 }
 
 .app-background__veil {

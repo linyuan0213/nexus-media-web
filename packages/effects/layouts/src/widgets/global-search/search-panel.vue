@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { MenuRecordRaw } from '@vben/types';
 
-import { nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Search, X } from '@vben/icons';
 import { $t } from '@vben/locales';
+import { useAccessStore } from '@vben/stores';
 import { mapTree, traverseTreeValues, uniqueByField } from '@vben/utils';
 
 import { VbenIcon, VbenScrollbar } from '@vben-core/shadcn-ui';
@@ -32,6 +33,79 @@ const props = withDefaults(
 const emit = defineEmits<{ close: [] }>();
 
 const router = useRouter();
+const accessStore = useAccessStore();
+const resourceSources = ref<
+  Array<{
+    capabilities: string[];
+    label: string;
+    refPrefixes: string[];
+    value: string;
+  }>
+>([]);
+
+const defaultResourceSource = computed(() => {
+  const sources = resourceSources.value;
+  const normalized = (props.keyword || '')
+    .trim()
+    .toUpperCase()
+    .replaceAll(/[-_ ]/g, '');
+  const prefixProvider = normalized
+    ? sources.find(
+        (item) =>
+          item.capabilities.includes('content_id') &&
+          item.capabilities.includes('search') &&
+          item.refPrefixes.some((prefix) => normalized.startsWith(prefix)),
+      )
+    : undefined;
+  if (prefixProvider) return prefixProvider.value;
+  return (
+    sources.find((item) => item.value === 'tmdb')?.value ||
+    sources[0]?.value ||
+    'tmdb'
+  );
+});
+const defaultResourceLabel = computed(
+  () =>
+    resourceSources.value.find(
+      (item) => item.value === defaultResourceSource.value,
+    )?.label || 'TMDB',
+);
+
+async function loadResourceSources() {
+  try {
+    const headers: Record<string, string> = {};
+    if (accessStore.accessToken) {
+      headers.Authorization = `Bearer ${accessStore.accessToken}`;
+    }
+    const response = await fetch('/api/media/providers?include_health=false', {
+      headers,
+    });
+    if (!response.ok) return;
+    const payload = await response.json();
+    const list = Array.isArray(payload) ? payload : payload?.data || [];
+    const providers = list
+      .filter(
+        (item: any) =>
+          Array.isArray(item?.capabilities) &&
+          item.capabilities.includes('search'),
+      )
+      .map((item: any) => ({
+        capabilities: Array.isArray(item.capabilities)
+          ? item.capabilities.map(String)
+          : [],
+        label: String(item.name || item.provider || ''),
+        refPrefixes: Array.isArray(item.ref_prefixes)
+          ? item.ref_prefixes.map((prefix: any) => String(prefix).toUpperCase())
+          : [],
+        value: String(item.provider || ''),
+      }))
+      .filter((item: any) => item.label && item.value);
+    if (providers.length > 0) resourceSources.value = providers;
+  } catch {
+    // 后端不可用时保留空列表，不阻塞菜单搜索。
+  }
+}
+
 const searchHistory = useLocalStorage<MenuRecordRaw[]>(
   `__search-history-${location.hostname}__`,
   [],
@@ -99,12 +173,7 @@ async function handleEnter() {
   if (searchResults.value.length === 0) {
     const kw = props.keyword?.trim();
     if (kw) {
-      addResourceSearchHistory(kw);
-      handleClose();
-      router.push({
-        path: '/media/search',
-        query: { s: kw, from: 'global-search' },
-      });
+      handleResourceSearch(kw);
     }
     return;
   }
@@ -122,11 +191,18 @@ async function handleEnter() {
 function handleNavigateResult(to: MenuRecordRaw) {
   if (isResourceHistoryItem(to)) {
     const kw = (to.name || props.keyword)?.trim();
-    handleClose();
-    router.push({
-      path: '/media/search',
-      query: kw ? { s: kw, from: 'global-search' } : { from: 'global-search' },
-    });
+    if (kw) {
+      handleResourceSearch(kw);
+    } else {
+      handleClose();
+      router.push({
+        path: '/media/search',
+        query: {
+          from: 'global-search',
+          metadata_source: defaultResourceSource.value,
+        },
+      });
+    }
     return;
   }
   searchHistory.value = uniqueByField([...searchHistory.value, to], 'path');
@@ -153,15 +229,20 @@ function addResourceSearchHistory(keyword: string) {
   searchHistory.value = uniqueByField([item, ...searchHistory.value], 'name');
 }
 
-function handleResourceSearch(name?: string) {
+function handleResourceSearch(name?: string, source?: string) {
   const kw = (name || props.keyword)?.trim();
   if (kw) {
     addResourceSearchHistory(kw);
   }
+  const resolvedSource = source || defaultResourceSource.value;
   handleClose();
   router.push({
     path: '/media/search',
-    query: kw ? { s: kw, from: 'global-search' } : { from: 'global-search' },
+    query: {
+      ...(kw ? { s: kw } : {}),
+      from: 'global-search',
+      metadata_source: resolvedSource,
+    },
   });
 }
 
@@ -261,6 +342,7 @@ watch(
 );
 
 onMounted(() => {
+  void loadResourceSources();
   searchItems.value = mapTree(props.menus, (item) => {
     return {
       ...item,
@@ -270,14 +352,14 @@ onMounted(() => {
   if (searchHistory.value.length > 0) {
     searchResults.value = searchHistory.value;
   }
-  // enter search
-  onKeyStroke('Enter', handleEnter);
   // Monitor keyboard arrow keys
   onKeyStroke('ArrowUp', handleUp);
   onKeyStroke('ArrowDown', handleDown);
   // esc close
   onKeyStroke('Escape', handleClose);
 });
+
+defineExpose({ submit: handleEnter });
 
 useEventListener('mousemove', () => {
   isNavigating.value = false;
@@ -294,7 +376,28 @@ useEventListener('mousemove', () => {
           @click="handleResourceSearch()"
         >
           <Search class="size-5" />
-          <span>搜索资源「{{ keyword }}」</span>
+          <span>
+            搜索资源「{{ keyword }}」
+            <small class="ml-1 text-xs text-muted-foreground">
+              默认 {{ defaultResourceLabel }}
+            </small>
+          </span>
+        </div>
+        <div class="mt-3 flex flex-wrap justify-center gap-2">
+          <button
+            v-for="source in resourceSources"
+            :key="source.value"
+            type="button"
+            class="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+            :class="
+              source.value === defaultResourceSource
+                ? 'border-primary/45 bg-primary/10 text-primary'
+                : 'border-border text-muted-foreground'
+            "
+            @click="handleResourceSearch(keyword, source.value)"
+          >
+            用 {{ source.label }} 搜索
+          </button>
         </div>
       </div>
       <!-- 历史搜索记录 & 没有搜索结果 -->

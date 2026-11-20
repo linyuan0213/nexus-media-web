@@ -39,6 +39,7 @@ const props = withDefaults(
 
 const keyword = ref('');
 const searchInputRef = ref<HTMLInputElement>();
+const searchPanelRef = ref<null | { submit: () => void }>(null);
 
 const [Modal, modalApi] = useVbenModal({
   onCancel() {
@@ -124,11 +125,17 @@ defineExpose({
             v-model="keyword"
             placeholder="搜索菜单、资源..."
             class="ring-none w-[80%] rounded-md border border-none bg-transparent p-2 pl-0 text-sm font-normal ring-0 ring-offset-transparent outline-hidden placeholder:text-muted-foreground focus-visible:ring-transparent"
+            @keydown.enter.stop.prevent="searchPanelRef?.submit()"
           />
         </div>
       </template>
 
-      <SearchPanel :keyword="keyword" :menus="menus" @close="handleClose" />
+      <SearchPanel
+        ref="searchPanelRef"
+        :keyword="keyword"
+        :menus="menus"
+        @close="handleClose"
+      />
       <template #footer>
         <div class="flex w-full justify-start text-xs">
           <div class="mr-2 flex items-center">

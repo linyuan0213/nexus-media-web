@@ -20,6 +20,7 @@ import {
 import { getDownloadSettingsApi } from '#/api/modules/download';
 import { getFilterRulesApi } from '#/api/modules/filter';
 import {
+  getMetadataProvidersApi,
   lookupMetadataApi,
   searchMediaApi,
   searchMetadataApi,
@@ -196,9 +197,47 @@ const addKeyword = ref('');
 const addResults = ref<any[]>([]);
 const addLoading = ref(false);
 const addProvider = ref('');
-const providerOptions = computed(() =>
-  getContentProfileSearchSources(effectiveProfile.value),
-);
+const allSearchProviders = ref<
+  Array<{ label: string; value: string; visibility: string }>
+>([]);
+const providerOptions = computed(() => {
+  const profileSources = getContentProfileSearchSources(effectiveProfile.value);
+  if (profileSources.length > 0) return profileSources;
+  // 通用电影/电视剧页面只显示公开来源，私有插件来源留在各自画像页。
+  return allSearchProviders.value.filter(
+    (item) => item.visibility !== 'private',
+  );
+});
+
+function defaultAddProvider() {
+  return (
+    getContentProfileDefaultSearchSource(effectiveProfile.value) ||
+    providerOptions.value[0]?.value ||
+    ''
+  );
+}
+
+async function loadAddProviders() {
+  try {
+    const res: any = await getMetadataProvidersApi();
+    const list = Array.isArray(res) ? res : res?.data || [];
+    allSearchProviders.value = list
+      .filter(
+        (item: any) =>
+          Array.isArray(item?.capabilities) &&
+          item.capabilities.includes('search'),
+      )
+      .map((item: any) => ({
+        label: String(item.name || item.provider || ''),
+        value: String(item.provider || ''),
+        visibility: String(item.visibility || 'public'),
+      }))
+      .filter((item: any) => item.label && item.value);
+    if (!addProvider.value) addProvider.value = defaultAddProvider();
+  } catch {
+    allSearchProviders.value = [];
+  }
+}
 
 const searchModalVisible = ref(false);
 const searchModalTitle = ref('');
@@ -349,7 +388,7 @@ async function fetchData() {
 function handleTabChange(value: string) {
   if (value === activeProfile.value) return;
   activeProfile.value = value;
-  addProvider.value = getContentProfileDefaultSearchSource(value);
+  addProvider.value = defaultAddProvider();
   fetchData();
 }
 
@@ -623,13 +662,12 @@ async function confirmDelete() {
 function openAdd() {
   addKeyword.value = '';
   addResults.value = [];
-  addProvider.value = getContentProfileDefaultSearchSource(
-    effectiveProfile.value,
-  );
+  addProvider.value = defaultAddProvider();
   addShow.value = true;
 }
 
 let addTimer: null | ReturnType<typeof setTimeout> = null;
+let addSearchSeq = 0;
 
 function metadataRefOf(hit: any): {
   provider: string;
@@ -659,7 +697,11 @@ function metadataRefOf(hit: any): {
 async function handleAddSearch() {
   const keyword = addKeyword.value.trim();
   if (!keyword) return;
+  const token = ++addSearchSeq;
   addLoading.value = true;
+  const apply = (list: any[]) => {
+    if (token === addSearchSeq) addResults.value = list;
+  };
   try {
     if (customActive.value) {
       const res: any = await searchMetadataApi({
@@ -668,25 +710,51 @@ async function handleAddSearch() {
         query: keyword,
         limit: 20,
       });
-      addResults.value = Array.isArray(res) ? res : res?.data || [];
+      apply(Array.isArray(res) ? res : res?.data || []);
+    } else if (addProvider.value && addProvider.value !== 'tmdb') {
+      const res: any = await searchMetadataApi({
+        provider: addProvider.value,
+        query: keyword,
+        limit: 20,
+      });
+      const raw = Array.isArray(res) ? res : res?.data || [];
+      apply(
+        raw.filter((media: any) => {
+          const type = String(
+            media.media_type || media.type || '',
+          ).toUpperCase();
+          if (activeProfile.value === 'anime') return type !== 'MOVIE';
+          if (props.mediaType === 'movie') return type === 'MOVIE';
+          return type !== 'MOVIE';
+        }),
+      );
     } else {
       const res: any = await searchMediaApi({
         keyword,
-        searchtype: 'tmdb',
+        searchtype: (addProvider.value || undefined) as
+          | ''
+          | 'douban'
+          | 'tmdb'
+          | undefined,
       });
       const raw = Array.isArray(res) ? res : res?.data || [];
-      addResults.value = raw.filter((media: any) => {
-        const type = String(media.type || media.media_type || '').toUpperCase();
-        if (activeProfile.value === 'anime') return type !== 'MOVIE';
-        return props.mediaType === 'movie'
-          ? !type || type === 'MOVIE'
-          : type !== 'MOVIE';
-      });
+      apply(
+        raw.filter((media: any) => {
+          const type = String(
+            media.media_type || media.type || '',
+          ).toUpperCase();
+          if (activeProfile.value === 'anime') return type !== 'MOVIE';
+          if (props.mediaType === 'movie') return type === 'MOVIE';
+          return type !== 'MOVIE';
+        }),
+      );
     }
   } catch (error: any) {
-    notification.error('搜索失败', { description: error?.message || '' });
+    if (token === addSearchSeq) {
+      notification.error('搜索失败', { description: error?.message || '' });
+    }
   } finally {
-    addLoading.value = false;
+    if (token === addSearchSeq) addLoading.value = false;
   }
 }
 
@@ -696,7 +764,7 @@ watch(addKeyword, (value) => {
     addResults.value = [];
     return;
   }
-  addTimer = setTimeout(() => handleAddSearch(), 400);
+  addTimer = setTimeout(() => handleAddSearch(), 1200);
 });
 
 async function selectAddMedia(media: any) {
@@ -765,15 +833,18 @@ async function selectAddMedia(media: any) {
       : rawType === 'movie' || props.mediaType === 'movie'
         ? 'movie'
         : 'tv';
+  const ref = media.ref || {};
   const refParts = String(media.metadata_ref || '').split(':');
   const mediaProvider = String(
     media.anchor_provider ||
       media.provider ||
+      ref.provider ||
       (refParts.length > 1 ? refParts[0] : '') ||
       (media.tmdb_id ? 'tmdb' : ''),
   ).trim();
   const mediaExternal = String(
     media.anchor_external_id ||
+      ref.external_id ||
       (refParts.length > 1 ? refParts.slice(1).join(':') : '') ||
       (mediaProvider === 'tmdb' ? media.tmdb_id : '') ||
       media.id ||
@@ -791,7 +862,7 @@ async function selectAddMedia(media: any) {
     anchor_external_id: mediaExternal || undefined,
     metadata_ref: mediaRef || undefined,
     mediaid: mediaRef || mediaExternal,
-    image: media.image || media.poster || '',
+    image: media.image || media.poster || media.images?.poster?.[0]?.url || '',
     keyword: '',
     content_profile: effectiveProfile.value,
     season: '',
@@ -850,9 +921,8 @@ function searchImage(media: any): string {
 }
 
 onMounted(() => {
-  addProvider.value = getContentProfileDefaultSearchSource(
-    effectiveProfile.value,
-  );
+  void loadAddProviders();
+  addProvider.value = defaultAddProvider();
   fetchData();
   fetchOptions();
 });
@@ -974,23 +1044,27 @@ onUnmounted(() => {
       v-model:show="addShow"
       preset="card"
       title="新增订阅"
-      style="width: 720px; max-width: 90vw"
+      style="width: 680px; max-width: 90vw"
       :bordered="false"
     >
       <NSpace vertical>
-        <NSelect
-          v-if="customActive && providerOptions.length > 0"
-          v-model:value="addProvider"
-          :options="providerOptions"
-          placeholder="选择元数据来源"
-        />
-        <NInput
-          v-model:value="addKeyword"
-          :placeholder="
-            customActive ? '输入内容编号/关键词搜索' : '输入电影/电视剧名称搜索'
-          "
-          clearable
-        />
+        <div class="add-search-bar">
+          <NSelect
+            v-if="providerOptions.length > 0"
+            v-model:value="addProvider"
+            :options="providerOptions"
+            placeholder="选择元数据来源"
+            size="small"
+            class="add-source-select"
+          />
+          <NInput
+            v-model:value="addKeyword"
+            placeholder="输入片名 / 关键词"
+            clearable
+            size="small"
+            class="add-keyword-input"
+          />
+        </div>
         <NSpin :show="addLoading">
           <div class="max-h-[50vh] space-y-2 overflow-y-auto">
             <button
@@ -1142,6 +1216,44 @@ onUnmounted(() => {
   gap: 1rem;
   align-content: flex-start;
   margin-top: 1rem;
+}
+
+.add-search-bar {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.add-source-select {
+  flex: 0 0 9rem;
+  width: 9rem;
+}
+
+.add-keyword-input {
+  flex: 1;
+  min-width: 0;
+}
+
+:global(html.theme-glass) .add-search-bar :deep(.n-input),
+:global(html.theme-glass) .add-search-bar :deep(.n-base-selection) {
+  background: hsl(
+    var(--glass-surface) / calc(var(--glass-card-opacity) * 0.55)
+  ) !important;
+  border-color: hsl(var(--glass-card-border) / 42%) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (max-width: 640px) {
+  .add-search-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .add-source-select {
+    flex-basis: auto;
+    width: 100%;
+  }
 }
 
 @media (hover: none) {

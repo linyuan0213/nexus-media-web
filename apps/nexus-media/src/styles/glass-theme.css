@@ -361,10 +361,16 @@ html.theme-glass
     .n-card
   ):not(.n-data-table) {
   background:
+    linear-gradient(
+      135deg,
+      hsl(var(--primary) / 7%),
+      hsl(var(--primary) / 3%) 48%,
+      transparent 82%
+    ),
     radial-gradient(
       circle at 100% 0%,
-      hsl(var(--primary) / 7%),
-      transparent 34%
+      hsl(var(--primary) / 11%),
+      transparent 36%
     ),
     linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
     hsl(var(--glass-surface) / var(--glass-card-opacity));
@@ -409,7 +415,13 @@ html.theme-glass .media-card-overlay {
 
 /* 识别详情：文字密集页使用更实的磨砂面板，背景只做氛围 */
 html.theme-glass .history-detail {
-  background: hsl(var(--glass-surface) / 78%) !important;
+  background:
+    linear-gradient(
+      135deg,
+      hsl(var(--primary) / 6%),
+      transparent 70%
+    ),
+    hsl(var(--glass-surface) / 78%) !important;
   border: 0 !important;
   box-shadow: none !important;
   backdrop-filter: blur(24px) saturate(130%);
@@ -1554,36 +1566,26 @@ html.theme-glass .about-card .n-descriptions-table td {
   border-color: hsl(var(--glass-card-border) / 24%) !important;
 }
 
-html.theme-glass .table-card {
-  background:
-    linear-gradient(135deg, hsl(var(--glass-highlight) / 20%), transparent 44%),
-    hsl(var(--glass-data-tint) / var(--glass-panel-opacity)) !important;
-  border-color: hsl(var(--glass-card-border) / 52%) !important;
-  box-shadow:
-    inset 0 1px 0 hsl(var(--glass-highlight) / 72%),
-    0 18px 42px -24px hsl(var(--primary) / 26%);
-}
-
 html.theme-glass .table-card .n-data-table {
   --n-th-color: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.42)
   ) !important;
   --n-th-color-hover: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.5)
   ) !important;
-  --n-td-color: hsl(
-    var(--glass-data-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  --n-td-color-hover: hsl(var(--primary) / 14%) !important;
+  --n-td-color: transparent !important;
+  --n-td-color-hover: hsl(var(--primary) / 12%) !important;
   --n-td-color-striped: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.12)
   ) !important;
   --n-merged-th-color: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.42)
   ) !important;
-  --n-merged-td-color: hsl(
-    var(--glass-data-tint) / var(--glass-data-row-opacity)
-  ) !important;
+  --n-merged-td-color: transparent !important;
 
   color: hsl(var(--foreground));
   background: transparent !important;
@@ -1592,7 +1594,8 @@ html.theme-glass .table-card .n-data-table {
 html.theme-glass .table-card .n-data-table-th {
   color: hsl(var(--foreground));
   background: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.42)
   ) !important;
   border-color: hsl(var(--glass-card-border) / 42%) !important;
   box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 36%);
@@ -1600,31 +1603,44 @@ html.theme-glass .table-card .n-data-table-th {
 
 html.theme-glass .table-card .n-data-table-td {
   color: hsl(var(--foreground));
-  background: hsl(
-    var(--glass-data-tint) / var(--glass-data-row-opacity)
-  ) !important;
+  background: transparent !important;
   border-color: hsl(var(--glass-card-border) / 30%) !important;
+}
+
+html.theme-glass
+  .table-card
+  :is(
+    .n-data-table,
+    .n-data-table-base-table,
+    .n-data-table-table,
+    .n-data-table-tbody,
+    .n-data-table-tr,
+    .n-data-table-td
+  ) {
+  background-color: transparent !important;
 }
 
 html.theme-glass .table-card .n-data-table-tr:nth-child(even) .n-data-table-td {
   background: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.12)
   ) !important;
 }
 
 html.theme-glass .table-card .n-data-table-tr:hover .n-data-table-td {
   color: hsl(var(--foreground));
-  background: color-mix(
-    in srgb,
-    var(--tblr-primary) 16%,
-    hsl(var(--glass-data-tint) / var(--glass-data-row-opacity))
-  ) !important;
+  background: hsl(var(--primary) / 12%) !important;
 }
 
 html.theme-glass .job-table {
   background:
-    linear-gradient(135deg, hsl(var(--glass-highlight) / 18%), transparent 46%),
-    hsl(var(--glass-data-tint) / var(--glass-panel-opacity)) !important;
+    linear-gradient(135deg, hsl(var(--primary) / 6%), transparent 56%),
+    linear-gradient(
+      135deg,
+      hsl(var(--glass-highlight) / 18%),
+      transparent 46%
+    ),
+    hsl(var(--glass-surface) / var(--glass-panel-opacity)) !important;
   border-color: hsl(var(--glass-card-border) / 48%) !important;
   box-shadow:
     inset 0 1px 0 hsl(var(--glass-highlight) / 62%),
@@ -1633,14 +1649,15 @@ html.theme-glass .job-table {
 
 html.theme-glass .job-row {
   color: hsl(var(--foreground));
-  background-color: hsl(var(--glass-data-tint) / var(--glass-data-row-opacity));
+  background-color: transparent;
   border-color: hsl(var(--glass-card-border) / 34%);
 }
 
 html.theme-glass .job-head {
   color: hsl(var(--muted-foreground));
   background-color: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.42)
   );
   box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 32%);
 }
@@ -1648,11 +1665,7 @@ html.theme-glass .job-head {
 html.theme-glass .job-row:not(.job-head):hover,
 html.theme-glass .job-row:not(.job-head):focus-within {
   color: hsl(var(--foreground));
-  background: color-mix(
-    in srgb,
-    var(--tblr-primary) 14%,
-    hsl(var(--glass-data-tint) / var(--glass-data-row-opacity))
-  );
+  background: hsl(var(--primary) / 12%);
 }
 
 @supports (backdrop-filter: blur(1px)) {
@@ -2695,6 +2708,66 @@ html.theme-glass .discovery-filter .feed-toggle-group {
   background: hsl(var(--glass-surface) / var(--glass-panel-opacity));
   border: 1px solid hsl(var(--glass-card-border) / 28%);
   backdrop-filter: blur(12px) saturate(120%);
+}
+
+
+html.theme-glass .lifecycle-toolbar,
+html.theme-glass .lifecycle-table-wrap {
+  background:
+    linear-gradient(135deg, hsl(var(--primary) / 6%), transparent 56%),
+    linear-gradient(
+      135deg,
+      hsl(var(--glass-highlight) / 18%),
+      transparent 46%
+    ),
+    hsl(var(--glass-surface) / var(--glass-panel-opacity)) !important;
+  border-color: hsl(var(--glass-card-border) / 42%) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 54%),
+    0 16px 38px -26px hsl(var(--primary) / 24%);
+  backdrop-filter: blur(24px) saturate(135%);
+}
+
+html.theme-glass
+  .lifecycle-table-wrap
+  :is(
+    .n-data-table,
+    .n-data-table-base-table,
+    .n-data-table-table,
+    .n-data-table-tbody,
+    .n-data-table-tr,
+    .n-data-table-td
+  ) {
+  background-color: transparent !important;
+}
+
+html.theme-glass .lifecycle-table-wrap .n-data-table-th {
+  background: hsl(
+    var(--glass-surface) /
+      calc(var(--glass-card-opacity) * 0.42)
+  ) !important;
+  border-color: hsl(var(--glass-card-border) / 34%) !important;
+  backdrop-filter: blur(10px) saturate(120%);
+}
+
+html.theme-glass .lifecycle-table-wrap .n-data-table-td {
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--glass-card-border) / 26%) !important;
+}
+
+html.theme-glass .lifecycle-table-wrap .n-data-table-tr:hover .n-data-table-td {
+  background: hsl(var(--primary) / 10%) !important;
+}
+
+
+html.theme-glass [data-layout-region='footer'] {
+  background: hsl(
+    var(--glass-surface) /
+      var(--glass-shell-opacity)
+  ) !important;
+  border-top: 1px solid hsl(var(--glass-card-border) / 34%) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 28%);
+  backdrop-filter: blur(16px) saturate(125%);
 }
 
 @media (prefers-reduced-transparency: reduce) {

@@ -237,7 +237,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="角色管理" subtitle="管理系统角色及其权限配置">
       <template #actions>
         <NButton type="primary" @click="handleAdd">

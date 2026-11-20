@@ -347,7 +347,7 @@ function handleActionSelect(key: string, row: UserItem) {
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="用户管理" subtitle="管理系统用户及其角色分配">
       <template #actions>
         <NButton type="primary" @click="handleAdd">

@@ -1011,7 +1011,7 @@ onMounted(fetch);
 
 @media (max-width: 820px) {
   .category-page {
-    padding: 0.7rem;
+    padding: 1rem;
   }
 
   .category-shell {

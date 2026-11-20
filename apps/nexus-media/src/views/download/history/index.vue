@@ -23,6 +23,7 @@ import {
 } from '#/api';
 import EmptyState from '#/components/empty/EmptyState.vue';
 import MediaPoster from '#/components/media/MediaPoster.vue';
+import PageHeader from '#/components/page/PageHeader.vue';
 import { useDownloadStore } from '#/store';
 
 const downloadStore = useDownloadStore();
@@ -175,14 +176,14 @@ onMounted(() => fetchData(1));
 
 <template>
   <div class="p-4">
-    <div class="header-row">
-      <h1 class="page-title">近期下载</h1>
-      <div class="toolbar-actions">
+    <PageHeader title="近期下载">
+      <template #actions>
         <NInput
           v-model:value="keyword"
           clearable
+          size="small"
           placeholder="搜索标题、站点或集数"
-          class="w-full sm:w-56"
+          class="history-search"
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         >
@@ -239,8 +240,8 @@ onMounted(() => fetchData(1));
             <IconifyIcon icon="lucide:list" class="size-4" />
           </template>
         </NButton>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <NSpin :show="loading">
       <template v-if="history.length > 0">
@@ -475,27 +476,16 @@ onMounted(() => fetchData(1));
 </template>
 
 <style scoped>
-.header-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1rem;
+.history-search {
+  flex: 0 0 14rem;
+  width: 14rem !important;
 }
 
-.page-title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.4;
-  color: hsl(var(--foreground));
-}
-
-.toolbar-actions {
-  display: flex;
-  gap: 0.25rem;
-  align-items: center;
+@media (max-width: 640px) {
+  .history-search {
+    flex: 1 1 140px;
+    width: 100% !important;
+  }
 }
 
 /* ===== Grid View ===== */
@@ -680,61 +670,6 @@ onMounted(() => fetchData(1));
 
   .history-list-title {
     font-size: 0.875rem;
-  }
-}
-
-@media (max-width: 640px) {
-  .header-row {
-    flex-direction: column;
-    gap: 0.75rem;
-    align-items: stretch;
-  }
-
-  .toolbar-actions {
-    flex-wrap: nowrap;
-    gap: 0.5rem;
-    width: 100%;
-  }
-
-  .toolbar-actions :deep(.n-input) {
-    flex: 1 1 140px;
-    width: auto !important;
-    min-width: 0;
-  }
-
-  .toolbar-actions :deep(.toolbar-icon-action) {
-    position: relative;
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border-radius: 10px;
-  }
-
-  .toolbar-actions :deep(.toolbar-icon-action .n-button__content) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    white-space: nowrap;
-    clip-path: inset(50%);
-  }
-
-  .toolbar-actions :deep(.toolbar-icon-action .n-icon-slot) {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    margin: 0 !important;
-    transform: translate(-50%, -50%);
-  }
-
-  .toolbar-action-label {
-    display: none;
   }
 }
 </style>

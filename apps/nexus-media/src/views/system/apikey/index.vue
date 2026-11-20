@@ -283,7 +283,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="API Key 管理" subtitle="管理 API 访问密钥及使用记录">
       <template #actions>
         <NButton type="primary" @click="showCreateModal = true">

@@ -340,6 +340,7 @@ onMounted(() => fetchData(1));
           <NInput
             v-model:value="keyword"
             placeholder="搜索路径..."
+            size="small"
             class="unknown-search"
             clearable
             @keyup.enter="handleSearch"
@@ -818,7 +819,6 @@ onMounted(() => fetchData(1));
   flex: 1 1 180px;
   min-width: 0;
   max-width: 320px;
-  height: 36px;
   background: hsl(var(--glass-surface) / 42%) !important;
   border-radius: 10px !important;
   backdrop-filter: blur(14px) saturate(125%);
@@ -835,33 +835,6 @@ onMounted(() => fetchData(1));
   gap: 0.5rem;
 }
 
-.unknown-action-buttons :deep(.n-button) {
-  height: 36px;
-  padding-inline: 0.8rem;
-  font-size: 0.8rem;
-  color: hsl(var(--foreground) / 82%);
-  background: transparent !important;
-  border: 1px solid hsl(var(--glass-card-border) / 42%) !important;
-  border-radius: 10px;
-}
-
-.unknown-action-buttons :deep(.unknown-refresh:hover) {
-  color: hsl(var(--foreground));
-  background: hsl(var(--primary) / 8%) !important;
-  border-color: hsl(var(--primary) / 28%) !important;
-}
-
-.unknown-action-buttons :deep(.unknown-primary) {
-  color: hsl(var(--primary)) !important;
-  background: hsl(var(--primary) / 12%) !important;
-  border-color: hsl(var(--primary) / 30%) !important;
-}
-
-.unknown-action-buttons :deep(.unknown-primary:hover) {
-  background: hsl(var(--primary) / 18%) !important;
-  border-color: hsl(var(--primary) / 44%) !important;
-}
-
 @media (max-width: 640px) {
   .unknown-actions {
     gap: 0.375rem;
@@ -874,11 +847,6 @@ onMounted(() => fetchData(1));
 
   .unknown-action-buttons {
     gap: 0.375rem;
-  }
-
-  .unknown-action-buttons :deep(.n-button) {
-    padding-inline: 0.55rem;
-    font-size: 0.75rem;
   }
 }
 </style>
