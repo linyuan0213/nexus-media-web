@@ -822,7 +822,6 @@ onMounted(ensureOutsideListener);
   height: 100%;
   padding: 0.85rem 0.9rem;
   overflow: hidden;
-  background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-left: none;
   border-radius: 0 0.5rem 0.5rem 0;
@@ -1255,13 +1254,18 @@ onMounted(ensureOutsideListener);
   max-height: 80vh;
   padding: 1rem;
   overflow: hidden auto;
-  background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
   box-shadow: 0 24px 60px hsl(0deg 0% 0% / 50%);
   opacity: 1;
   transform: translate(-50%, -50%);
   transition: opacity 0.2s ease;
+}
+
+/* 非玻璃主题的实色兜底；玻璃主题由 glass-theme.css 统一接管 */
+html:not(.theme-glass) .shc-info,
+html:not(.theme-glass) .shc-info--popup {
+  background: hsl(var(--card));
 }
 
 .shc-info--popup .shc-info-body {

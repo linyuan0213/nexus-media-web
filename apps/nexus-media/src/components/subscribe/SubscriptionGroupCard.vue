@@ -594,7 +594,6 @@ onMounted(ensureOutsideListener);
   height: 100%;
   padding: 0.85rem 0.9rem;
   overflow: hidden;
-  background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-left: none;
   border-radius: 0 0.5rem 0.5rem 0;
@@ -606,6 +605,12 @@ onMounted(ensureOutsideListener);
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     visibility 0.25s;
   transition-delay: 0.05s;
+}
+
+/* 非玻璃主题的实色兜底；玻璃主题由 glass-theme.css 统一接管 */
+html:not(.theme-glass) .sgc-panel,
+html:not(.theme-glass) .sgc-panel--popup {
+  background: hsl(var(--card));
 }
 
 .sgc-panel-body {
@@ -908,7 +913,6 @@ onMounted(ensureOutsideListener);
   max-height: 80vh;
   padding: 1rem;
   overflow: hidden auto;
-  background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
   box-shadow: 0 24px 60px hsl(0deg 0% 0% / 50%);

@@ -1067,7 +1067,9 @@ function mapMetadataResults(list: any[]): MediaItem[] {
       title: item.title || String(contentId || ''),
       tmdb_id: anchorProvider === 'tmdb' ? anchorExternalId : '',
       type: item.media_type || 'movie',
-      vote: item.extra?.rating || (isKeywordHit ? routeVote : ''),
+      vote:
+        normalizeRating(item.extra?.rating) ||
+        (isKeywordHit ? normalizeRating(routeVote) : ''),
       year: item.year || (isKeywordHit ? routeYear : ''),
       sources: [
         metadataProviderLabel(
@@ -1571,14 +1573,12 @@ function withRoutePoster(item: any) {
     : `/img?url=${encodeURIComponent(raw)}`;
   const vote = String(route.query.vote || '').trim();
   const year = String(route.query.year || '').trim();
-  const itemVote = String(item.vote || '').trim();
-  const hasVote = itemVote && itemVote !== '0' && itemVote !== '0.0';
   const base = {
     ...item,
     backdrop: item.backdrop || poster,
     image: item.image || poster,
     poster: item.poster || poster,
-    vote: hasVote ? item.vote : vote,
+    vote: normalizeRating(item.vote) || normalizeRating(vote),
     year: item.year || year,
     content_profile: profile,
     metadata_ref: String(route.query.metadata_ref || ''),
@@ -1739,7 +1739,7 @@ async function loadSearchResults(keepLoading = false, token?: number) {
             anchor_external_id: item.anchor_external_id,
             identity_id: item.identity_id,
             year: item.year,
-            vote: item.vote,
+            vote: normalizeRating(item.vote),
             poster: item.poster,
             overview: item.overview,
             fav: item.fav,
@@ -2126,7 +2126,14 @@ const METADATA_PROVIDER_LABELS: Record<string, string> = {
 function metadataProviderLabel(provider?: string) {
   const key = String(provider || '').trim();
   if (!key) return '';
+  if (key === 'content_id') return '插件';
   return METADATA_PROVIDER_LABELS[key] || key.toUpperCase();
+}
+
+function normalizeRating(value: unknown): string {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 10) return '';
+  return String(value);
 }
 
 function resultSourceLabel(item: SearchResult) {

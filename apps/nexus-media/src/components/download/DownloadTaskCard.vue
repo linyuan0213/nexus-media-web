@@ -416,6 +416,22 @@ watch(
   cursor: pointer;
 }
 
+/* 桌面端仅悬停/已选中时显示选择框，移动端保持常显 */
+@media (min-width: 641px) {
+  .task-checkbox {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+
+  .download-task-card:hover .task-checkbox,
+  .task-checkbox:focus-visible,
+  .task-checkbox:checked {
+    pointer-events: auto;
+    opacity: 1;
+  }
+}
+
 .task-poster {
   flex: 0 0 96px;
   width: 96px;

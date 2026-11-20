@@ -26,6 +26,9 @@ html.theme-glass {
   --glass-data-header-tint: var(--accent);
   --glass-control-surface: 215 24% 92%;
   --glass-control-opacity: 0.78;
+  --glass-subscription-opacity: 0.9;
+  --glass-subscription-blur: 26px;
+  --glass-subscription-saturate: 160%;
   --data-surface: var(--card);
   --data-opacity: 0.97;
 }
@@ -54,6 +57,9 @@ html.dark.theme-glass {
   --glass-data-row-opacity: 0.6;
   --glass-data-tint: var(--card);
   --glass-data-header-tint: var(--accent);
+  --glass-subscription-opacity: 0.92;
+  --glass-subscription-blur: 28px;
+  --glass-subscription-saturate: 135%;
   --data-opacity: 0.98;
 }
 
@@ -685,6 +691,37 @@ html.theme-glass
       hsl(var(--glass-shadow-color) / var(--glass-shadow-hover-opacity));
 }
 
+/* 卡片自身的 backdrop-filter 会创建 backdrop root，子面板的模糊只能采样卡片局部，
+   导致详情面板退化为半透明叠加（复杂海报背景下文字发虚）。悬停展开时关闭父级模糊，
+   让详情面板直接采样页面背景。 */
+@media (hover: hover) {
+  html.theme-glass body :is(.shc, .sgc):hover {
+    backdrop-filter: none;
+  }
+}
+
+/* 订阅悬浮详情：桌面面板、移动弹层、聚合卡片共用同一套玻璃标准。
+   双 :is 用于明确抬高优先级，压过上方通用 popup 规则，避免加载顺序导致回退。 */
+html.theme-glass
+  body
+  :is(.shc-info, .shc-info--popup, .sgc-panel, .sgc-panel--popup):is(
+    .shc-info,
+    .shc-info--popup,
+    .sgc-panel,
+    .sgc-panel--popup
+  ) {
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 50%),
+    hsl(var(--glass-surface) / var(--glass-subscription-opacity));
+  border: 1px solid hsl(var(--glass-border-color) / var(--glass-border-opacity));
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 34%),
+    0 22px 56px -24px
+      hsl(var(--glass-shadow-color) / var(--glass-shadow-hover-opacity));
+  backdrop-filter: blur(var(--glass-subscription-blur))
+    saturate(var(--glass-subscription-saturate));
+}
+
 html.theme-glass
   :is(
     .shc-info,
@@ -1051,6 +1088,9 @@ html.theme-glass
     --glass-panel-opacity: 0.84;
     --glass-data-row-opacity: 0.94;
     --glass-control-opacity: 0.84;
+    --glass-subscription-opacity: 0.94;
+    --glass-subscription-blur: 16px;
+    --glass-subscription-saturate: 130%;
   }
 
   html.theme-glass body,
@@ -1255,6 +1295,18 @@ html.theme-glass
       [style*='background-color: hsl(var(--card))']
     ) {
     background: hsl(var(--card)) !important;
+  }
+
+  html.theme-glass
+    body
+    :is(
+      .shc-info,
+      .shc-info--popup,
+      .sgc-panel,
+      .sgc-panel--popup
+    ) {
+    background: hsl(var(--card)) !important;
+    backdrop-filter: none !important;
   }
 }
 
@@ -2604,15 +2656,11 @@ html.theme-glass .lifecycle-drawer .drawer-footer {
   backdrop-filter: none !important;
 }
 
-/* 移动端订阅详情浮层 */
-html.theme-glass .sgc-panel--popup,
-html.theme-glass .shc-info--popup {
-  background: hsl(var(--glass-surface) / 88%) !important;
-  border: 1px solid hsl(var(--glass-card-border) / 34%) !important;
+/* 移动端订阅详情浮层背景由统一玻璃规则接管，此处仅保留阴影层级 */
+html.theme-glass .sgc-panel--popup {
   box-shadow:
     inset 0 1px 0 hsl(var(--glass-highlight) / 58%),
     0 28px 80px -42px hsl(var(--glass-shadow-color) / 50%) !important;
-  backdrop-filter: blur(24px) saturate(130%);
 }
 
 /* 流转记录移动端卡片：玻璃卡片，不使用表格行数据表面 */
