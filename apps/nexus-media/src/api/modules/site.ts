@@ -372,7 +372,10 @@ export async function getVisibleSitesApi() {
   return requestClient.get<
     {
       name: string;
+      display_name?: string;
       source: string;
+      source_label?: string;
+      source_icon?: string;
       builtin: boolean;
       permissions: string[];
       value?: string;

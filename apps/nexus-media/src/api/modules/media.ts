@@ -158,6 +158,7 @@ export async function searchMediaApi(params: MediaApi.SearchParams) {
 export async function searchMetadataApi(params: {
   content_profile?: string;
   limit?: number;
+  media_type?: string;
   provider?: string;
   query: string;
   timeout_seconds?: number;

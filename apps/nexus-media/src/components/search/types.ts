@@ -79,6 +79,34 @@ export interface SearchResultWithFilter extends SearchResult {
   activeFilters: FilterState;
 }
 
+export interface AdvancedSearchSiteOption {
+  builtin: boolean;
+  disabled: boolean;
+  label: string;
+  permissions: string[];
+  plugin: boolean;
+  source: string;
+  sourceLabel: string;
+  value: string;
+  warning?: string;
+}
+
+export interface AdvancedSearchSourceOption {
+  label: string;
+  plugin: boolean;
+  profile: string;
+  value: string;
+}
+
+export interface AdvancedIndexerGroup {
+  count: number;
+  label: string;
+  plugin: boolean;
+  value: string;
+  warning?: string;
+  warningCount: number;
+}
+
 export interface MediaItem {
   id: number | string;
   title: string;

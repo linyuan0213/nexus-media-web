@@ -39,16 +39,30 @@ const resourceSources = ref<
     capabilities: string[];
     label: string;
     refPrefixes: string[];
+    searchPatterns: string[];
+    searchPriority: number;
     value: string;
   }>
 >([]);
 
 const defaultResourceSource = computed(() => {
   const sources = resourceSources.value;
-  const normalized = (props.keyword || '')
-    .trim()
-    .toUpperCase()
-    .replaceAll(/[-_ ]/g, '');
+  const keyword = (props.keyword || '').trim();
+  const patternProviders = sources
+    .filter(
+      (item) =>
+        item.capabilities.includes('search') &&
+        item.searchPatterns.some((pattern) => {
+          try {
+            return new RegExp(pattern, 'i').test(keyword);
+          } catch {
+            return false;
+          }
+        }),
+    )
+    .toSorted((a, b) => b.searchPriority - a.searchPriority);
+  if (patternProviders[0]) return patternProviders[0].value;
+  const normalized = keyword.toUpperCase().replaceAll(/[-_ ]/g, '');
   const prefixProvider = normalized
     ? sources.find(
         (item) =>
@@ -97,6 +111,10 @@ async function loadResourceSources() {
         refPrefixes: Array.isArray(item.ref_prefixes)
           ? item.ref_prefixes.map((prefix: any) => String(prefix).toUpperCase())
           : [],
+        searchPatterns: Array.isArray(item.search_patterns)
+          ? item.search_patterns.map(String)
+          : [],
+        searchPriority: Number(item.search_priority || 100),
         value: String(item.provider || ''),
       }))
       .filter((item: any) => item.label && item.value);

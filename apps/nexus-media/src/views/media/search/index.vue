@@ -1,5 +1,8 @@
 <script lang="ts" setup>
 import type {
+  AdvancedIndexerGroup,
+  AdvancedSearchSiteOption,
+  AdvancedSearchSourceOption,
   FilterState,
   GroupItem,
   MediaItem,
@@ -16,16 +19,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { IconifyIcon } from '@vben/icons';
 
-import {
-  NButton,
-  NEmpty,
-  NForm,
-  NFormItem,
-  NInput,
-  NModal,
-  NSelect,
-  NSpin,
-} from 'naive-ui';
+import { NButton, NEmpty, NInput, NModal, NSelect, NSpin } from 'naive-ui';
 
 import {
   getMetadataProvidersApi,
@@ -38,7 +32,10 @@ import {
   getDownloadDirsApi,
   getDownloadSettingsApi,
 } from '#/api/modules/download';
-import { getVisibleSitesApi } from '#/api/modules/site';
+import {
+  getSiteParseHealthLatestApi,
+  getVisibleSitesApi,
+} from '#/api/modules/site';
 import {
   addSubscriptionApi,
   addSubscriptionMediaApi,
@@ -47,6 +44,7 @@ import {
   removeSubscriptionApi,
 } from '#/api/modules/subscription';
 import EmptyState from '#/components/empty/EmptyState.vue';
+import AdvancedSearchPanel from '#/components/search/AdvancedSearchPanel.vue';
 import SearchMediaCard from '#/components/search/SearchMediaCard.vue';
 import SearchProgressCard from '#/components/search/SearchProgressCard.vue';
 import SearchResultInfo from '#/components/search/SearchResultInfo.vue';
@@ -651,14 +649,87 @@ function toggleSeasonCollapse(key: string) {
   };
 }
 
-// 高级搜索模态框
-const advancedModalVisible = ref(false);
+// 高级搜索面板
+const advancedPanelVisible = ref(false);
 // 可选索引器（站点）：空 = 全部当前用户可见站点
-const siteOptions = ref<{ label: string; value: string }[]>([]);
+const siteCatalog = ref<AdvancedSearchSiteOption[]>([]);
+const siteCatalogLoading = ref(true);
+const siteOptions = computed(() =>
+  siteCatalog.value
+    .filter((site) => !site.disabled)
+    .map((site) => ({ label: site.label, value: site.value })),
+);
 const siteDisplayNames = ref<Record<string, string>>({});
 const SITE_FILTER_KEY = 'media_search_sites';
 const ALL_SITES_VALUE = '__all__';
 const SYNCED_DEFAULTS_KEY = 'nexus:search:synced_defaults';
+
+const INDEXER_SOURCE_LABELS: Record<string, string> = {
+  builtin: '内置',
+  jackett: 'Jackett',
+  prowlarr: 'Prowlarr',
+  http: 'HTTP',
+};
+
+function resolveIndexerSourceLabel(source?: string, fallback?: string) {
+  const key = String(source || 'builtin').toLowerCase();
+  if (INDEXER_SOURCE_LABELS[key]) return INDEXER_SOURCE_LABELS[key]!;
+  if (key.startsWith('http')) return 'HTTP';
+  return String(fallback || source || '插件');
+}
+
+function isPluginIndexerSource(source?: string) {
+  const key = String(source || 'builtin').toLowerCase();
+  return (
+    key !== 'builtin' &&
+    key !== 'jackett' &&
+    key !== 'prowlarr' &&
+    !key.startsWith('http')
+  );
+}
+
+function siteHealthWarning(status?: string) {
+  if (!status) return undefined;
+  return ['error', 'failed', 'warn', 'warning'].includes(
+    String(status).toLowerCase(),
+  )
+    ? '站点解析异常'
+    : undefined;
+}
+
+const advancedIndexerGroups = computed<AdvancedIndexerGroup[]>(() => {
+  const groups = new Map<string, AdvancedIndexerGroup>();
+  for (const site of siteCatalog.value) {
+    const current = groups.get(site.source);
+    if (current) {
+      if (!site.disabled) current.count += 1;
+      if (site.warning) current.warningCount += 1;
+      continue;
+    }
+    groups.set(site.source, {
+      count: site.disabled ? 0 : 1,
+      label: site.sourceLabel,
+      plugin: site.plugin,
+      value: site.source,
+      warning: site.warning,
+      warningCount: site.warning ? 1 : 0,
+    });
+  }
+  const sourceOrder: Record<string, number> = {
+    builtin: 0,
+    jackett: 1,
+    prowlarr: 2,
+    http: 3,
+  };
+  return [...groups.values()]
+    .filter((group) => group.count > 0)
+    .toSorted((a, b) => {
+      const rankA = sourceOrder[a.value] ?? 4;
+      const rankB = sourceOrder[b.value] ?? 4;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.label.localeCompare(b.label, 'zh-CN');
+    });
+});
 
 function readSavedSites(): string[] {
   try {
@@ -791,20 +862,54 @@ async function applyTypeDefaultSites(mediaType?: string, profile?: string) {
 }
 
 async function loadVisibleSites() {
+  siteCatalogLoading.value = true;
   try {
-    const res: any = await getVisibleSitesApi();
-    const list = Array.isArray(res) ? res : res?.data || [];
-    siteOptions.value = list
-      .filter((i: any) => (i.permissions || []).includes('search'))
-      .map((i: any) => ({
-        label: i.display_name || i.name,
-        value: i.name,
-      }));
+    const [sitesResult, healthResult] = await Promise.allSettled([
+      getVisibleSitesApi(),
+      getSiteParseHealthLatestApi(),
+    ]);
+    const list =
+      sitesResult.status === 'fulfilled'
+        ? Array.isArray(sitesResult.value)
+          ? sitesResult.value
+          : (sitesResult.value as any)?.data || []
+        : [];
+    const healthMap = new Map<string, string>();
+    if (healthResult.status === 'fulfilled') {
+      const healthList = Array.isArray(healthResult.value)
+        ? healthResult.value
+        : (healthResult.value as any)?.data || [];
+      for (const item of healthList) {
+        if (item?.site_name && item?.status) {
+          healthMap.set(String(item.site_name), String(item.status));
+        }
+      }
+    }
+    siteCatalog.value = list.map((i: any) => {
+      const source = String(i.source || 'builtin');
+      const permissions = Array.isArray(i.permissions) ? i.permissions : [];
+      const warning =
+        siteHealthWarning(healthMap.get(String(i.name))) ||
+        siteHealthWarning(i.health);
+      return {
+        builtin: Boolean(i.builtin ?? source === 'builtin'),
+        disabled: !permissions.includes('search'),
+        label: String(i.display_name || i.name || ''),
+        permissions,
+        plugin: isPluginIndexerSource(source),
+        source,
+        sourceLabel: resolveIndexerSourceLabel(source, i.source_label),
+        value: String(i.name || ''),
+        warning,
+      };
+    });
     siteDisplayNames.value = Object.fromEntries(
       list.map((i: any) => [i.name, i.display_name || i.name]),
     );
   } catch {
-    siteOptions.value = [];
+    siteCatalog.value = [];
+  } finally {
+    siteCatalogLoading.value = false;
   }
 }
 
@@ -820,16 +925,184 @@ watch(selectedSites, (val, old) => {
   localStorage.setItem(SITE_FILTER_KEY, JSON.stringify(val));
 });
 
+interface AdvancedSearchState {
+  indexers: string[];
+  manualSites: boolean;
+  metadataSource: string;
+  name: string;
+  sites: string[];
+  type: string;
+  updatedAt: number;
+  year: string;
+}
+
+const ADVANCED_STATE_PREFIX = 'nexus:search:advanced:v1';
+const ADVANCED_LAST_TYPE_PREFIX = `${ADVANCED_STATE_PREFIX}:last:`;
+
 const advancedForm = ref({
+  metadataSource: '',
   name: '',
-  year: '',
   type: '',
-  season: '',
+  year: '',
 });
-const advancedTypeOptions = [
-  { label: '电影', value: 'movie' },
-  { label: '电视剧', value: 'tv' },
-];
+const advancedActiveIndexers = ref<string[]>([]);
+const advancedManualSites = ref(false);
+const advancedRestoringState = ref(false);
+
+function advancedStateKeyFor(profile: string, type: string) {
+  return `${ADVANCED_STATE_PREFIX}:${profile || 'default'}:${type || 'auto'}`;
+}
+
+function readAdvancedState(key: string): AdvancedSearchState | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AdvancedSearchState>;
+    return {
+      indexers: Array.isArray(parsed.indexers)
+        ? parsed.indexers.filter(
+            (item): item is string => typeof item === 'string',
+          )
+        : [],
+      manualSites: Boolean(parsed.manualSites),
+      metadataSource:
+        typeof parsed.metadataSource === 'string' ? parsed.metadataSource : '',
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      sites: Array.isArray(parsed.sites)
+        ? parsed.sites.filter(
+            (item): item is string => typeof item === 'string',
+          )
+        : [],
+      type: typeof parsed.type === 'string' ? parsed.type : '',
+      updatedAt: Number(parsed.updatedAt || 0),
+      year: typeof parsed.year === 'string' ? parsed.year : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeAdvancedState(key: string, state: AdvancedSearchState) {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {}
+}
+
+function readLastAdvancedType(profile: string) {
+  try {
+    return localStorage.getItem(`${ADVANCED_LAST_TYPE_PREFIX}${profile}`) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeLastAdvancedType(profile: string, type: string) {
+  try {
+    localStorage.setItem(`${ADVANCED_LAST_TYPE_PREFIX}${profile}`, type);
+  } catch {}
+}
+
+const advancedProfileKey = computed(() => contentProfileKey.value || 'default');
+const advancedStateKey = computed(() =>
+  advancedStateKeyFor(advancedProfileKey.value, advancedForm.value.type),
+);
+
+function buildAdvancedState(
+  type = advancedForm.value.type,
+): AdvancedSearchState {
+  return {
+    indexers: [...advancedActiveIndexers.value],
+    manualSites: advancedManualSites.value,
+    metadataSource: advancedForm.value.metadataSource,
+    name: advancedForm.value.name,
+    sites: [...selectedSites.value],
+    type,
+    updatedAt: Date.now(),
+    year: advancedForm.value.year,
+  };
+}
+
+function saveAdvancedState() {
+  if (!advancedPanelVisible.value || advancedRestoringState.value) return;
+  writeAdvancedState(advancedStateKey.value, buildAdvancedState());
+  writeLastAdvancedType(advancedProfileKey.value, advancedForm.value.type);
+}
+
+function applyAdvancedState(state: AdvancedSearchState) {
+  advancedRestoringState.value = true;
+  advancedForm.value = {
+    metadataSource: state.metadataSource,
+    name: state.name,
+    type: state.type || advancedForm.value.type,
+    year: state.year,
+  };
+  advancedActiveIndexers.value = [...state.indexers];
+  advancedManualSites.value = state.manualSites;
+  if (state.manualSites) siteSelectionTouched.value = true;
+  if (state.sites.length > 0) {
+    selectedSites.value = [...state.sites];
+  }
+  advancedRestoringState.value = false;
+}
+
+function loadAdvancedStateFor(key: string) {
+  const state = readAdvancedState(key);
+  if (!state) return false;
+  applyAdvancedState(state);
+  return true;
+}
+
+watch(
+  () => advancedForm.value.type,
+  (type, oldType) => {
+    if (!advancedPanelVisible.value || advancedRestoringState.value) return;
+    writeAdvancedState(
+      advancedStateKeyFor(advancedProfileKey.value, oldType),
+      buildAdvancedState(oldType),
+    );
+    writeLastAdvancedType(advancedProfileKey.value, type);
+    if (
+      !loadAdvancedStateFor(advancedStateKeyFor(advancedProfileKey.value, type))
+    ) {
+      advancedActiveIndexers.value = [];
+      advancedManualSites.value = false;
+    }
+  },
+);
+
+watch(
+  [advancedForm, advancedActiveIndexers, selectedSites],
+  () => {
+    saveAdvancedState();
+  },
+  { deep: true },
+);
+
+function openAdvancedPanel() {
+  const profile = advancedProfileKey.value;
+  const lastType = readLastAdvancedType(profile);
+  if (lastType) {
+    advancedRestoringState.value = true;
+    advancedForm.value.type = lastType;
+    advancedRestoringState.value = false;
+  }
+  advancedPanelVisible.value = true;
+  const restored = loadAdvancedStateFor(advancedStateKey.value);
+  if (!restored) {
+    if (!advancedForm.value.name) advancedForm.value.name = keyword.value;
+    advancedForm.value.metadataSource = '';
+  }
+}
+
+function closeAdvancedPanel() {
+  saveAdvancedState();
+  advancedPanelVisible.value = false;
+}
+
+function toggleAdvancedPanel() {
+  if (advancedPanelVisible.value) closeAdvancedPanel();
+  else openAdvancedPanel();
+}
 
 // 下载模态框
 const downloadModalVisible = ref(false);
@@ -902,7 +1175,14 @@ function handleSiteWheel(event: WheelEvent) {
 }
 
 const metadataProviders = ref<
-  Array<{ label: string; profile: string; value: string }>
+  Array<{
+    capabilities: string[];
+    label: string;
+    plugin: boolean;
+    profile: string;
+    refPrefixes: string[];
+    value: string;
+  }>
 >([]);
 const metadataProvidersLoaded = ref(false);
 const CORE_SOURCE_KEYS = new Set(['bangumi', 'douban', 'tmdb']);
@@ -913,10 +1193,12 @@ const searchSiteTotal = computed(() => {
   return selected.length || siteOptions.value.length;
 });
 const baseTypeOptions = computed(() => [
-  { label: '全部来源', profile: '', value: '' },
+  { label: '全部来源', plugin: false, profile: '', value: '' },
   ...metadataProviders.value,
 ]);
-const pluginSourceOptions = computed(() => getContentProfileSourceOptions());
+const pluginSourceOptions = computed(() =>
+  getContentProfileSourceOptions().map((item) => ({ ...item, plugin: true })),
+);
 
 function normalizeProviderOptionKey(value: string): string {
   const key = String(value || '')
@@ -932,7 +1214,7 @@ const typeOptions = computed(() => {
   // 统一归一化后合并，避免下拉里出现多个 TMDB、内容编号。
   const merged = new Map<
     string,
-    { label: string; profile: string; value: string }
+    { label: string; plugin: boolean; profile: string; value: string }
   >();
   for (const item of [...baseTypeOptions.value, ...pluginSourceOptions.value]) {
     const key = normalizeProviderOptionKey(item.value);
@@ -941,15 +1223,25 @@ const typeOptions = computed(() => {
     if (item.profile && normalizeProviderOptionKey(item.profile) === key)
       continue;
     const previous = merged.get(key);
+    const plugin = Boolean(item.plugin);
     if (!previous || (!previous.profile && item.profile)) {
       merged.set(key, {
         ...item,
+        plugin: previous ? previous.plugin && plugin : plugin,
         value: previous?.value ?? item.value,
       });
     }
   }
   return [...merged.values()];
 });
+const advancedSourceOptions = computed<AdvancedSearchSourceOption[]>(() =>
+  typeOptions.value.map((item) => ({
+    label: item.label,
+    plugin: item.plugin,
+    profile: item.profile,
+    value: item.value,
+  })),
+);
 const sourceProfileMap = computed(() =>
   Object.fromEntries(
     typeOptions.value
@@ -986,13 +1278,29 @@ async function loadMetadataProviders() {
           Array.isArray(item?.capabilities) &&
           item.capabilities.includes('search'),
       )
-      .map((item: any) => ({
-        label: String(item.name || item.provider),
-        // 插件 provider 也必须在选择后使用自己的 content_profile，
-        // 不能因为 visibility=private 被丢弃而回退到 TMDB 搜索。
-        profile: String(item.content_profiles?.[0] || ''),
-        value: String(item.provider),
-      }));
+      .map((item: any) => {
+        const providerKey = String(item.provider);
+        const builtin =
+          typeof item.builtin === 'boolean'
+            ? item.builtin
+            : CORE_SOURCE_KEYS.has(normalizeProviderOptionKey(providerKey));
+        return {
+          capabilities: Array.isArray(item.capabilities)
+            ? item.capabilities.map(String)
+            : [],
+          label: String(item.name || item.provider),
+          plugin: !builtin,
+          // 插件 provider 也必须在选择后使用自己的 content_profile，
+          // 不能因为 visibility=private 被丢弃而回退到 TMDB 搜索。
+          profile: String(item.content_profiles?.[0] || ''),
+          refPrefixes: Array.isArray(item.ref_prefixes)
+            ? item.ref_prefixes.map((prefix: any) =>
+                String(prefix).toUpperCase(),
+              )
+            : [],
+          value: providerKey,
+        };
+      });
   } catch {
     metadataProviders.value = [];
   } finally {
@@ -1114,14 +1422,67 @@ function normalizeMatchText(value: unknown) {
     .replaceAll(/[\p{P}\p{S}]/gu, '');
 }
 
+const AUTO_CORE_SOURCES: Record<string, string[]> = {
+  anime: ['bangumi', 'tmdb'],
+  movie: ['douban', 'tmdb'],
+  tv: ['douban', 'tmdb'],
+};
+
+function contentCodeProvider(query: string) {
+  const normalized = query.trim().toUpperCase().replaceAll(/[-_ ]/g, '');
+  if (!normalized) return undefined;
+  return metadataProviders.value.find(
+    (provider) =>
+      provider.capabilities.includes('content_id') &&
+      provider.capabilities.includes('search') &&
+      provider.refPrefixes.some((prefix) => normalized.startsWith(prefix)),
+  );
+}
+
+function resolveAutoMetadataProvider(
+  query: string,
+  mediaType?: string,
+  profile?: string,
+) {
+  const profileSource =
+    profile && profile !== 'default'
+      ? getContentProfileDefaultSearchSource(profile)
+      : '';
+  if (profileSource) {
+    return { provider: profileSource, allowed: [profileSource] };
+  }
+  const codeProvider = contentCodeProvider(query);
+  if (codeProvider) {
+    return { provider: codeProvider.value, allowed: [codeProvider.value] };
+  }
+  const key = String(mediaType || '').toLowerCase();
+  return {
+    provider: '',
+    allowed: AUTO_CORE_SOURCES[key] || ['bangumi', 'douban', 'tmdb'],
+  };
+}
+
+function filterMetadataByType(items: MediaItem[], mediaType?: string) {
+  const type = String(mediaType || '').toLowerCase();
+  if (!type) return items;
+  return items.filter((item) => {
+    const itemType = String(item.type || item.media_type || '').toUpperCase();
+    if (!itemType) return true;
+    if (type === 'movie') return itemType === 'MOVIE';
+    if (type === 'tv') return ['ANIME', 'SERIES', 'TV'].includes(itemType);
+    return true;
+  });
+}
+
 function resolveExactMatch(
   items: MediaItem[],
   query: string,
   preferredProvider = '',
+  options: { mediaType?: string; year?: string } = {},
 ) {
   const q = normalizeMatchText(query);
   if (!q) return null;
-  const exact = items.filter((item) => {
+  let exact = items.filter((item) => {
     const candidates = [
       item.search_query,
       item.id,
@@ -1131,8 +1492,43 @@ function resolveExactMatch(
     ];
     return candidates.some((value) => normalizeMatchText(value) === q);
   });
+  const year = String(options.year || '').trim();
+  if (year) {
+    exact = exact.filter(
+      (item) => !item.year || String(item.year).includes(year),
+    );
+  }
+  const type = String(options.mediaType || '').toLowerCase();
+  if (type === 'movie') {
+    exact = exact.filter(
+      (item) => !item.type || String(item.type).toUpperCase() === 'MOVIE',
+    );
+  } else if (type === 'tv') {
+    exact = exact.filter(
+      (item) =>
+        !item.type ||
+        ['ANIME', 'SERIES', 'TV'].includes(String(item.type).toUpperCase()),
+    );
+  }
   if (exact.length === 0) return null;
-  // 用户明确选择了来源时必须优先该来源；只有全部来源下才按评分选择。
+  const distinct = new Set(
+    exact.map((item) =>
+      [
+        normalizeMatchText(item.title),
+        String(item.type || item.media_type || '').toUpperCase(),
+        String(item.year || ''),
+      ].join('|'),
+    ),
+  );
+  // 同名但年份/类型不同的多个作品，必须让用户选择，不能静默挑一个。
+  if (distinct.size > 1) return null;
+  const yearScore = (item: MediaItem) =>
+    year && String(item.year || '').includes(year) ? 0 : 1;
+  const typeScore = (item: MediaItem) => {
+    if (!type) return 0;
+    const itemType = String(item.type || item.media_type || '').toLowerCase();
+    return itemType === type ? 0 : 1;
+  };
   return exact.toSorted((a, b) => {
     const aPreferred =
       preferredProvider && String(a.provider || '') === preferredProvider
@@ -1143,12 +1539,27 @@ function resolveExactMatch(
         ? 0
         : 1;
     return (
-      aPreferred - bPreferred || Number(b.score || 0) - Number(a.score || 0)
+      typeScore(a) - typeScore(b) ||
+      yearScore(a) - yearScore(b) ||
+      aPreferred - bPreferred ||
+      Number(b.score || 0) - Number(a.score || 0)
     );
   })[0]!;
 }
 
-async function startRawKeywordSearch() {
+interface SearchOverrides {
+  mediaType?: string;
+  metadataSource?: string;
+  year?: string;
+}
+
+function filterMetadataByYear(items: MediaItem[], year?: string) {
+  const target = String(year || '').trim();
+  if (!target) return items;
+  return items.filter((item) => String(item.year || '').includes(target));
+}
+
+async function startRawKeywordSearch(overrides: SearchOverrides = {}) {
   searchTargetMedia.value = null;
   displayMode.value = 'torrent';
   mediaResults.value = [];
@@ -1164,9 +1575,17 @@ async function startRawKeywordSearch() {
     autoMatchCandidates: [],
   });
   try {
+    const filters = {
+      ...buildSiteFilter(),
+      ...(overrides.year ? { year: overrides.year } : {}),
+      ...(overrides.metadataSource
+        ? { metadata_source: overrides.metadataSource }
+        : {}),
+    };
     const resp: any = await requestTorrentSearch({
-      filters: buildSiteFilter(),
+      filters,
       search_word: keyword.value.trim(),
+      ...(overrides.mediaType ? { media_type: overrides.mediaType } : {}),
     });
     searchSessionId.value = resp?.session_id || '';
     if (searchSessionId.value) {
@@ -1199,8 +1618,12 @@ function backToCandidates() {
   });
 }
 
-async function handleSearch() {
+async function handleSearch(overrides: SearchOverrides = {}) {
   if (!keyword.value.trim()) return;
+  if (overrides.metadataSource !== undefined) {
+    metadataSource.value = overrides.metadataSource;
+    searchtype.value = overrides.metadataSource;
+  }
   const requestToken = ++searchRequestToken;
   siteSelectionDirty.value = false;
   // 取消上一个搜索的结果轮询，避免旧资源结果覆盖当前影视搜索。
@@ -1228,26 +1651,67 @@ async function handleSearch() {
   let handedOff = false;
   try {
     const { activeProvider, sourceProfile } = resolveSearchTarget();
-    // 全部来源也走统一的多元数据框架，由后端聚合所有已注册 provider。
-    const res: any = await searchMetadataApi({
+    const autoTarget = activeProvider
+      ? null
+      : resolveAutoMetadataProvider(
+          keyword.value,
+          overrides.mediaType,
+          sourceProfile,
+        );
+    const effectiveProvider = activeProvider || autoTarget?.provider || '';
+    const allowedProviders = activeProvider
+      ? null
+      : new Set(autoTarget?.allowed || []);
+    const baseParams = {
       content_profile: sourceProfile || undefined,
       limit: 24,
-      ...(activeProvider ? { provider: activeProvider } : {}),
+      ...(overrides.mediaType ? { media_type: overrides.mediaType } : {}),
       query: keyword.value,
-    });
+    };
+    let list: any[] = [];
+    if (effectiveProvider) {
+      const res: any = await searchMetadataApi({
+        ...baseParams,
+        provider: effectiveProvider,
+      });
+      list = Array.isArray(res) ? res : res?.data || [];
+    } else if (allowedProviders && allowedProviders.size > 0) {
+      // 自动匹配只查询当前媒体类型对应的核心来源，不把插件 provider 混进来。
+      const results = await Promise.allSettled(
+        [...allowedProviders].map((provider) =>
+          searchMetadataApi({ ...baseParams, provider }),
+        ),
+      );
+      list = results.flatMap((result) => {
+        if (result.status !== 'fulfilled') return [];
+        const res: any = result.value;
+        return Array.isArray(res) ? res : res?.data || [];
+      });
+    } else {
+      const res: any = await searchMetadataApi(baseParams);
+      list = Array.isArray(res) ? res : res?.data || [];
+    }
     if (requestToken !== searchRequestToken) return;
-    const list = Array.isArray(res) ? res : res?.data || [];
-    const mapped = mapMetadataResults(filterMetadataHits(list, keyword.value));
-    const merged = activeProvider ? mapped : mergeMetadataResults(mapped);
+    const mapped = filterMetadataByYear(
+      filterMetadataByType(
+        mapMetadataResults(filterMetadataHits(list, keyword.value)),
+        overrides.mediaType,
+      ),
+      overrides.year,
+    );
+    const merged = effectiveProvider ? mapped : mergeMetadataResults(mapped);
     autoMatchCandidates.value = merged;
     mediaResults.value = merged;
     if (merged.length === 0) {
       saveSearchSnapshot({ status: 'idle', mediaResults: [] });
       handedOff = true;
-      await startRawKeywordSearch();
+      await startRawKeywordSearch(overrides);
       return;
     }
-    const exact = resolveExactMatch(merged, keyword.value, activeProvider);
+    const exact = resolveExactMatch(merged, keyword.value, effectiveProvider, {
+      mediaType: overrides.mediaType,
+      year: overrides.year,
+    });
     const from = String(route.query.from || '');
     // 全局搜索只返回一个候选时，用户意图就是直接搜资源，不再展示单卡选择。
     const target =
@@ -1524,34 +1988,120 @@ async function handleResultSubscribe(item: SearchResult) {
   }
 }
 
+function advancedSourceProfile() {
+  if (contentProfileKey.value) return contentProfileKey.value;
+  const source = advancedForm.value.metadataSource;
+  const option = advancedSourceOptions.value.find(
+    (item) => item.value === source,
+  );
+  return option?.profile || sourceProfileMap.value[source] || '';
+}
+
+function reusableAdvancedAnchor(
+  name: string,
+  source: string,
+  mediaType: string,
+): MediaItem | null {
+  const query = normalizeMatchText(name);
+  if (!query) return null;
+  const candidates = [
+    searchTargetMedia.value,
+    ...autoMatchCandidates.value,
+    ...mediaResults.value,
+  ].filter(Boolean) as MediaItem[];
+  return (
+    candidates.find((media) => {
+      if (normalizeMatchText(media.title) !== query) return false;
+      if (
+        mediaType &&
+        normalizeMediaType(media.media_type || media.type) !== mediaType
+      )
+        return false;
+      const provider = String(media.provider || media.anchor_provider || '');
+      return !source || !provider || provider === source;
+    }) || null
+  );
+}
+
+function handleAdvancedSitesTouched() {
+  advancedManualSites.value = true;
+  siteSelectionTouched.value = true;
+  saveAdvancedState();
+}
+
+async function handleAdvancedUseDefaultSites(
+  scope?: 'movie' | 'profile' | 'tv',
+) {
+  const profile = advancedSourceProfile();
+  if (scope === 'profile' && !profile) return;
+  const mediaType =
+    scope === 'movie'
+      ? 'movie'
+      : scope === 'tv'
+        ? 'tv'
+        : scope
+          ? profile
+            ? 'movie'
+            : undefined
+          : advancedForm.value.type || undefined;
+  siteSelectionTouched.value = false;
+  advancedManualSites.value = false;
+  advancedActiveIndexers.value = [];
+  await syncSitesFromSubscriptionDefault(
+    mediaType,
+    scope === 'profile' ? profile : undefined,
+    true,
+  );
+  saveAdvancedState();
+}
+
+function handleAdvancedClearScope() {
+  advancedActiveIndexers.value = [];
+  advancedManualSites.value = true;
+  siteSelectionTouched.value = true;
+  selectedSites.value = [ALL_SITES_VALUE];
+  saveAdvancedState();
+}
+
 async function handleAdvancedSearch() {
-  if (!advancedForm.value.name.trim()) return;
-  siteSelectionDirty.value = false;
-  advancedModalVisible.value = false;
-  displayMode.value = 'torrent';
-  setSearchKeyword(advancedForm.value.name);
-  loading.value = true;
-  try {
-    const resp: any = await requestTorrentSearch({
-      filters: buildSiteFilter(),
-      search_word: advancedForm.value.name,
-      tmdbid: '',
-      media_type: advancedForm.value.type,
-    });
-    searchSessionId.value = resp?.session_id || '';
-    if (searchSessionId.value)
-      sessionStorage.setItem(SEARCH_SESSION_KEY, searchSessionId.value);
-    trackSearchProgress(resp?.session_id || '', () => {
-      sessionStorage.removeItem(SEARCH_SESSION_KEY);
-      loadSearchResults();
-    });
-  } catch (error: any) {
-    loading.value = false;
-    sessionStorage.removeItem(SEARCH_SESSION_KEY);
-    notification.error('搜索失败', {
-      description: error?.message || '未知错误',
-    });
+  const name = advancedForm.value.name.trim();
+  if (!name) {
+    notification.warning('请输入关键词');
+    return;
   }
+  const mediaType = advancedForm.value.type;
+  const source = advancedForm.value.metadataSource;
+  const sourceProfile = advancedSourceProfile();
+  setSearchKeyword(name);
+  metadataSource.value = source;
+  searchtype.value = source;
+  saveAdvancedState();
+  advancedPanelVisible.value = false;
+  siteSelectionDirty.value = false;
+
+  // 手动站点优先（面板或站点行）；否则按媒体类型/插件画像的订阅默认站点收敛，
+  // 未配置默认站点时才沿用搜索页当前选择。
+  const manualScope = advancedManualSites.value || siteSelectionTouched.value;
+  if (manualScope) {
+    siteSelectionTouched.value = true;
+  } else if (mediaType || sourceProfile) {
+    siteSelectionTouched.value = false;
+    await applyTypeDefaultSites(
+      mediaType || undefined,
+      sourceProfile || undefined,
+    );
+  }
+
+  const anchor = reusableAdvancedAnchor(name, source, mediaType);
+  if (anchor) {
+    await handleMediaSearch(anchor);
+    return;
+  }
+  await handleSearch({
+    mediaType: mediaType || undefined,
+    metadataSource: source,
+    year: advancedForm.value.year,
+  });
 }
 
 function activeSearchProfile(item?: any): string {
@@ -2569,7 +3119,11 @@ async function confirmDownload() {
         <h1>资源搜索</h1>
         <p class="search-subtitle">先匹配媒体，再跨索引站聚合检索</p>
       </div>
-      <form class="search-capsule" role="search" @submit.prevent="handleSearch">
+      <form
+        class="search-capsule"
+        role="search"
+        @submit.prevent="handleSearch()"
+      >
         <div class="search-input-wrap">
           <IconifyIcon icon="lucide:search" class="search-input-icon" />
           <NInput
@@ -2650,15 +3204,47 @@ async function confirmDownload() {
         <button
           type="button"
           class="advanced-trigger"
-          aria-haspopup="dialog"
-          @click="advancedModalVisible = true"
+          :class="{ 'is-open': advancedPanelVisible }"
+          :aria-expanded="advancedPanelVisible"
+          aria-controls="advanced-search-panel"
+          aria-haspopup="true"
+          @click="toggleAdvancedPanel"
         >
           <IconifyIcon icon="lucide:sliders-horizontal" class="size-4" />
           高级搜索
-          <IconifyIcon icon="lucide:chevron-down" class="size-3" />
+          <IconifyIcon
+            :icon="
+              advancedPanelVisible ? 'lucide:chevron-up' : 'lucide:chevron-down'
+            "
+            class="size-3"
+          />
         </button>
       </div>
     </header>
+
+    <Transition name="advanced-reveal">
+      <div v-if="advancedPanelVisible" class="advanced-panel-shell">
+        <AdvancedSearchPanel
+          v-model:active-indexers="advancedActiveIndexers"
+          v-model:keyword="advancedForm.name"
+          v-model:media-type="advancedForm.type"
+          v-model:metadata-source="advancedForm.metadataSource"
+          v-model:selected-sites="selectedSites"
+          v-model:year="advancedForm.year"
+          :has-default-profile="Boolean(advancedSourceProfile())"
+          :indexer-groups="advancedIndexerGroups"
+          :search-loading="loading"
+          :sites="siteCatalog"
+          :sites-loading="siteCatalogLoading"
+          :sources="advancedSourceOptions"
+          @cancel="closeAdvancedPanel"
+          @clear-scope="handleAdvancedClearScope"
+          @search="handleAdvancedSearch"
+          @sites-touched="handleAdvancedSitesTouched"
+          @use-default-sites="handleAdvancedUseDefaultSites"
+        />
+      </div>
+    </Transition>
 
     <main class="search-stage">
       <!-- 普通搜索：媒体词条结果 -->
@@ -3046,42 +3632,6 @@ async function confirmDownload() {
       </template>
     </NModal>
 
-    <!-- 高级搜索模态框 -->
-    <NModal
-      v-model:show="advancedModalVisible"
-      title="高级搜索"
-      preset="card"
-      style="width: 420px"
-      :bordered="false"
-    >
-      <NForm label-placement="left" label-width="60">
-        <NFormItem label="名称">
-          <NInput
-            v-model:value="advancedForm.name"
-            placeholder="电影/电视剧名称"
-          />
-        </NFormItem>
-        <NFormItem label="年份">
-          <NInput v-model:value="advancedForm.year" placeholder="如: 2024" />
-        </NFormItem>
-        <NFormItem label="类型">
-          <NSelect
-            v-model:value="advancedForm.type"
-            :options="advancedTypeOptions"
-            placeholder="全部"
-            clearable
-          />
-        </NFormItem>
-      </NForm>
-      <template #footer>
-        <div class="flex justify-end gap-3">
-          <NButton @click="advancedModalVisible = false">取消</NButton>
-          <NButton type="primary" @click="handleAdvancedSearch">
-            开始搜索
-          </NButton>
-        </div>
-      </template>
-    </NModal>
     <SubscribeConfirmModal
       v-model:show="subscribeConfirmShow"
       :item="subscribeConfirmItem"
@@ -3794,8 +4344,33 @@ html.theme-glass .search-capsule .search-select :deep(.n-tag) {
   border-radius: 8px;
 }
 
-.advanced-trigger:hover {
+.advanced-trigger:hover,
+.advanced-trigger.is-open {
   color: hsl(var(--primary));
+}
+
+.advanced-trigger.is-open {
+  background: hsl(var(--primary) / 9%);
+}
+
+.advanced-panel-shell {
+  width: 100%;
+  max-width: 980px;
+  margin: 14px auto 0;
+}
+
+.advanced-reveal-enter-active,
+.advanced-reveal-leave-active {
+  overflow: hidden;
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.advanced-reveal-enter-from,
+.advanced-reveal-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
 }
 
 .empty-result {
@@ -4053,6 +4628,10 @@ html.theme-glass .search-capsule .search-select :deep(.n-tag) {
     font-size: 12px;
   }
 
+  .advanced-panel-shell {
+    margin-top: 12px;
+  }
+
   .search-stage {
     margin-top: 22px;
   }
@@ -4085,7 +4664,9 @@ html.theme-glass .search-capsule .search-select :deep(.n-tag) {
   .search-input-icon,
   .filter-fd-btn,
   .filter-toggle,
-  .ffd-arr {
+  .ffd-arr,
+  .advanced-reveal-enter-active,
+  .advanced-reveal-leave-active {
     transition: none;
   }
 }
