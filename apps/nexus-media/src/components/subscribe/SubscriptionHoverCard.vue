@@ -31,6 +31,7 @@ import { formatPix, formatRestype } from '#/utils/subscribe';
 
 interface Props {
   item: Record<string, any>;
+  mode?: 'history' | 'subscription';
   type: 'anime' | 'movie' | 'tv';
   typeLabel?: string;
   filterRuleMap?: Record<string, string>;
@@ -40,15 +41,18 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   filterRuleMap: () => ({}),
   downloadSettingMap: () => ({}),
+  mode: 'subscription',
   typeLabel: '',
 });
 
 const emit = defineEmits<{
   (
-    e: 'click' | 'delete' | 'edit' | 'refresh' | 'search',
+    e: 'click' | 'delete' | 'edit' | 'refresh' | 'reRss' | 'search',
     item: Record<string, any>,
   ): void;
 }>();
+
+const isHistory = computed(() => props.mode === 'history');
 
 const stateDotMap: Record<string, string> = {
   D: 'bg-yellow-500',
@@ -110,35 +114,15 @@ const ownerName = computed(() => {
 const ownerInitial = computed(() =>
   ownerName.value ? ownerName.value.slice(0, 1).toUpperCase() : '',
 );
-
-const sourceText = computed(() => {
-  const declared = String(props.item.source_label || '').trim();
-  if (declared) return declared;
-  let provider = String(
-    props.item.provider || props.item.anchor_provider || '',
-  ).trim();
-  const metadataRef = String(
-    props.item.metadata_ref || props.item.mediaid || '',
-  ).trim();
-  if (!provider || provider === 'content_id') {
-    const refProvider = metadataRef.split(':')[0]?.trim();
-    if (refProvider && refProvider !== 'content_id') {
-      provider = refProvider;
-    } else {
-      const profile = String(props.item.content_profile || '').trim();
-      if (profile && profile !== 'default') provider = 'content_id';
-      else if (metadataRef.startsWith('DB:')) provider = 'douban';
-      else if (metadataRef.startsWith('BG:')) provider = 'bangumi';
-      else if (props.item.tmdbid) provider = 'tmdb';
-    }
-  }
-  if (!provider) return '未知';
-  if (provider === 'content_id') return '插件';
-  if (provider === 'tmdb') return 'TMDB';
-  if (provider === 'douban') return '豆瓣';
-  if (provider === 'bangumi') return 'Bangumi';
-  return provider.toUpperCase();
+const ownerAvatar = computed(() => String(props.item.avatar || '').trim());
+const ownerAvatarFailed = ref(false);
+watch(ownerAvatar, () => {
+  ownerAvatarFailed.value = false;
 });
+
+const sourceText = computed(
+  () => String(props.item.source_label || '').trim() || '统一元数据',
+);
 
 const captionTitle = computed(() => {
   let text = props.item.name || '';
@@ -157,6 +141,13 @@ const showProgress = computed(
 
 const downloadedCount = computed(() => {
   const total = Number(props.item.total) || 0;
+  const raw = props.item.downloaded;
+  if (raw !== null && raw !== undefined && raw !== '') {
+    const explicit = Number(raw);
+    if (Number.isFinite(explicit) && explicit >= 0) {
+      return Math.max(0, Math.min(total, explicit));
+    }
+  }
   const current = Number(props.item.current_ep) || 0;
   if (current > 0) return Math.max(0, Math.min(total, current - 1));
   const lack = Number(props.item.lack) || 0;
@@ -348,15 +339,37 @@ function onPosterClick() {
   emit('click', props.item);
 }
 
-function openTmdb() {
-  const tid = props.item.tmdbid;
-  if (!tid) return;
-  const base = props.type === 'movie' ? 'movie' : 'tv';
-  window.open(
-    `https://www.themoviedb.org/${base}/${tid}`,
-    '_blank',
-    'noopener',
-  );
+function openMetadata() {
+  const item = props.item as any;
+  const explicit = String(item.link || '').trim();
+  if (explicit) {
+    window.open(explicit, '_blank', 'noopener');
+    return;
+  }
+  const ref = String(item.metadata_ref || '').trim();
+  const [refProvider, refExternal] = ref.split(':', 2);
+  const provider = String(item.anchor_provider || refProvider || '').trim();
+  const external = String(item.anchor_external_id || refExternal || '').trim();
+  if (provider === 'douban' && external) {
+    window.open(
+      `https://movie.douban.com/subject/${external}/`,
+      '_blank',
+      'noopener',
+    );
+    return;
+  }
+  if (provider === 'bangumi' && external) {
+    window.open(`https://bgm.tv/subject/${external}`, '_blank', 'noopener');
+    return;
+  }
+  if (provider === 'tmdb' && external) {
+    const base = props.type === 'movie' ? 'movie' : 'tv';
+    window.open(
+      `https://www.themoviedb.org/${base}/${external}`,
+      '_blank',
+      'noopener',
+    );
+  }
 }
 
 function closePopover() {
@@ -369,7 +382,11 @@ onMounted(ensureOutsideListener);
 <template>
   <div
     class="shc"
-    :class="{ 'is-expanded': isPopup, 'shc--flip-left': flipLeft }"
+    :class="{
+      'is-expanded': isPopup,
+      'is-history': isHistory,
+      'shc--flip-left': flipLeft,
+    }"
     @mouseenter="onCardEnter"
   >
     <!-- 移动端浮层遮罩 -->
@@ -387,7 +404,7 @@ onMounted(ensureOutsideListener);
       />
 
       <!-- 状态角标 -->
-      <div class="shc-state-badge">
+      <div v-if="!isHistory" class="shc-state-badge">
         <span
           class="inline-block w-1.5 h-1.5 rounded-full"
           :class="stateDot"
@@ -396,7 +413,7 @@ onMounted(ensureOutsideListener);
       </div>
 
       <!-- 评分角标 -->
-      <div v-if="voteText" class="shc-vote-badge">
+      <div v-if="!isHistory && voteText" class="shc-vote-badge">
         <IconifyIcon icon="lucide:star" class="shc-vote-icon" />
         {{ voteText }}
       </div>
@@ -407,7 +424,7 @@ onMounted(ensureOutsideListener);
         <div class="shc-poster-title" :title="captionTitle">
           {{ captionTitle }}
         </div>
-        <div v-if="showProgress" class="shc-poster-progress">
+        <div v-if="!isHistory && showProgress" class="shc-poster-progress">
           <div class="shc-progress-track">
             <div
               class="shc-progress-fill"
@@ -417,11 +434,18 @@ onMounted(ensureOutsideListener);
         </div>
         <!-- 归属用户胶囊（管理员视角） -->
         <div
-          v-if="ownerName"
+          v-if="!isHistory && ownerName"
           class="shc-owner-pill"
           :title="`订阅者：${ownerName}`"
         >
-          <span class="shc-owner-avatar">{{ ownerInitial }}</span>
+          <img
+            v-if="ownerAvatar && !ownerAvatarFailed"
+            class="shc-owner-avatar shc-owner-avatar--image"
+            :src="ownerAvatar"
+            :alt="ownerName"
+            @error="ownerAvatarFailed = true"
+          />
+          <span v-else class="shc-owner-avatar">{{ ownerInitial }}</span>
           <span class="shc-owner-name">{{ ownerName }}</span>
         </div>
       </div>
@@ -437,7 +461,7 @@ onMounted(ensureOutsideListener);
       >
         <div class="shc-info-body">
           <!-- 标题 + 基础信息 -->
-          <h3 class="shc-title" :title="item.name" @click="openTmdb">
+          <h3 class="shc-title" :title="item.name" @click="openMetadata">
             {{ item.name }}
           </h3>
           <div class="shc-meta">
@@ -453,7 +477,7 @@ onMounted(ensureOutsideListener);
           </div>
 
           <!-- 集数进度 -->
-          <div v-if="showProgress" class="shc-progress-row">
+          <div v-if="!isHistory && showProgress" class="shc-progress-row">
             <span class="shc-progress-num">已下载 {{ progressText }}</span>
             <div class="shc-progress-track flex-1">
               <div
@@ -590,7 +614,27 @@ onMounted(ensureOutsideListener);
         </div>
 
         <!-- 操作栏 -->
-        <div class="shc-actions">
+        <div v-if="isHistory" class="shc-actions">
+          <button
+            type="button"
+            class="shc-btn-primary"
+            @click.stop="emit('reRss', item)"
+          >
+            <IconifyIcon icon="lucide:rotate-cw" class="shc-btn-icon" />
+            <span>重新订阅</span>
+          </button>
+          <div class="shc-action-icons">
+            <button
+              type="button"
+              class="shc-icon-btn shc-icon-btn-danger"
+              title="删除历史"
+              @click.stop="emit('delete', item)"
+            >
+              <IconifyIcon icon="lucide:trash-2" class="shc-btn-icon" />
+            </button>
+          </div>
+        </div>
+        <div v-else class="shc-actions">
           <button
             type="button"
             class="shc-btn-primary"
@@ -632,6 +676,12 @@ onMounted(ensureOutsideListener);
 </template>
 
 <style scoped>
+.shc.is-history .shc-overview,
+.shc.is-history .shc-section,
+.shc.is-history .shc-setting-row {
+  display: none;
+}
+
 .shc {
   position: relative;
   display: flex;
@@ -720,6 +770,11 @@ onMounted(ensureOutsideListener);
   backdrop-filter: blur(2px);
 }
 
+.shc-owner-avatar--image {
+  object-fit: cover;
+  background: hsl(var(--muted));
+}
+
 .shc-owner-avatar {
   display: inline-flex;
   flex-shrink: 0;
@@ -788,7 +843,6 @@ onMounted(ensureOutsideListener);
   height: 100%;
   padding: 0.85rem 0.9rem;
   overflow: hidden;
-  background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-left: none;
   border-radius: 0 0.5rem 0.5rem 0;
@@ -1221,13 +1275,18 @@ onMounted(ensureOutsideListener);
   max-height: 80vh;
   padding: 1rem;
   overflow: hidden auto;
-  background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
   box-shadow: 0 24px 60px hsl(0deg 0% 0% / 50%);
   opacity: 1;
   transform: translate(-50%, -50%);
   transition: opacity 0.2s ease;
+}
+
+/* 非玻璃主题的实色兜底；玻璃主题由 glass-theme.css 统一接管 */
+html:not(.theme-glass) .shc-info,
+html:not(.theme-glass) .shc-info--popup {
+  background: hsl(var(--card));
 }
 
 .shc-info--popup .shc-info-body {

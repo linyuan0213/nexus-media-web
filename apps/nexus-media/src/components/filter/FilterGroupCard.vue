@@ -347,10 +347,7 @@ function handleTest() {
     </div>
 
     <!-- Footer -->
-    <div
-      class="flex items-center justify-center px-3 py-2 border-t"
-      style="background: hsl(var(--accent)); border-color: hsl(var(--border))"
-    >
+    <div class="filter-group-footer flex items-center justify-center px-3 py-2">
       <NButton
         text
         size="small"
@@ -382,6 +379,11 @@ function handleTest() {
 .filter-group-card:hover {
   box-shadow: 0 4px 12px hsl(var(--foreground) / 8%);
   transform: translateY(-1px);
+}
+
+.filter-group-footer {
+  background: hsl(var(--accent) / 50%);
+  border-top: 1px solid hsl(var(--border));
 }
 
 .filter-group-header {

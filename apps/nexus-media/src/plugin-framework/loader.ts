@@ -50,6 +50,13 @@ import { requestClient } from '#/api/request';
 import EmptyState from '#/components/empty/EmptyState.vue';
 import PathPickerModal from '#/components/media/PathPickerModal.vue';
 import PageHeader from '#/components/page/PageHeader.vue';
+import {
+  PluginBadge,
+  PluginCard,
+  PluginPage,
+  PluginState,
+  PluginToolbar,
+} from '#/components/plugin';
 import SubscribeDefaultSettingModal from '#/components/subscribe/SubscribeDefaultSettingModal.vue';
 import SubscribeEditModal from '#/components/subscribe/SubscribeEditModal.vue';
 import SubscriptionDeleteModal from '#/components/subscribe/SubscriptionDeleteModal.vue';
@@ -102,6 +109,13 @@ const host = {
   HeroSection,
   MediaDetailInfo,
   PageHeader,
+  PluginUI: {
+    Badge: PluginBadge,
+    Card: PluginCard,
+    Page: PluginPage,
+    State: PluginState,
+    Toolbar: PluginToolbar,
+  },
   RenameFormatBuilder,
   PathPickerModal,
   SubscribeDefaultSettingModal,
@@ -183,9 +197,19 @@ const pendingSearchSources = new Map<
   { defaultSource?: string; sources: Array<{ label: string; value: string }> }
 >();
 
+export interface ContentProfileImageContext {
+  category?: string;
+  contentId?: string;
+}
+
+type ContentProfileImageTransformer = (
+  url: string,
+  context?: ContentProfileImageContext,
+) => string;
+
 const contentProfileImageTransformers = new Map<
   string,
-  (url: string) => string
+  ContentProfileImageTransformer
 >();
 
 /** 消息/历史图片专用变换，与内容卡片变换分离，避免各场景开关互相影响 */
@@ -216,7 +240,7 @@ export function setContentProfileSearchSources(
 
 export function registerContentProfileImageTransformer(
   profile: string,
-  transformer: (url: string) => string,
+  transformer: ContentProfileImageTransformer,
 ): void {
   if (!profile || typeof transformer !== 'function') return;
   contentProfileImageTransformers.set(profile, transformer);
@@ -225,6 +249,7 @@ export function registerContentProfileImageTransformer(
 export function getContentProfileImageUrl(
   profile: null | string | undefined,
   url: null | string | undefined,
+  context?: ContentProfileImageContext,
 ): string {
   if (!url) return '';
   const transformer = profile
@@ -232,7 +257,7 @@ export function getContentProfileImageUrl(
     : undefined;
   if (!transformer) return url;
   try {
-    return transformer(url) || url;
+    return transformer(url, context) || url;
   } catch {
     return url;
   }

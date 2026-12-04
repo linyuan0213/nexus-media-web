@@ -144,7 +144,7 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
               <button
                 v-show="!tab.affixTab && tabsView.length > 1 && tab.closable"
                 type="button"
-                class="mt-0.5 flex size-3 cursor-pointer items-center justify-center rounded-full text-accent-foreground/80 transition-all group-[.is-active]:text-accent-foreground hover:bg-accent"
+                class="tabs-chrome__close mt-0.5 flex size-3 cursor-pointer items-center justify-center rounded-full text-accent-foreground/80 transition-all group-[.is-active]:text-accent-foreground hover:bg-accent"
                 aria-label="关闭标签页"
                 @mousedown.stop
                 @click.stop.prevent="() => emit('close', tab.key)"

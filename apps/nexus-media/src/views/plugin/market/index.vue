@@ -11,8 +11,6 @@ import { IconifyIcon } from '@vben/icons';
 import {
   NAlert,
   NButton,
-  NCard,
-  NEmpty,
   NInput,
   NModal,
   NPopconfirm,
@@ -38,15 +36,16 @@ import {
   updateMarketSourceApi,
 } from '#/api/modules/plugin_market';
 import PageHeader from '#/components/page/PageHeader.vue';
+import PluginBadge from '#/components/plugin/PluginBadge.vue';
+import PluginCard from '#/components/plugin/PluginCard.vue';
+import PluginPage from '#/components/plugin/PluginPage.vue';
+import PluginState from '#/components/plugin/PluginState.vue';
 import { useAppNotification } from '#/utils/notify';
 
 const notification = useAppNotification();
 
 const officialUrl =
   'https://raw.githubusercontent.com/linyuan0213/nexus-media-plugins/master/catalog.json';
-
-const isRemoteIcon = (icon?: string): boolean =>
-  !!icon && (icon.startsWith('http') || icon.startsWith('/'));
 
 /** category 主分类（后端仅 5 类）→ 中文展示名 */
 const CATEGORY_LABELS: Record<string, string> = {
@@ -85,41 +84,6 @@ const COMMON_TAGS = new Set([
 function categoryLabel(raw?: string): string {
   if (!raw) return '';
   return CATEGORY_LABELS[raw] ?? raw;
-}
-
-/** 标签配色：使用主题 --tag-* 语义色板，浅底深字，按文本稳定分配 */
-const TAG_COLOR_VARS = [
-  '--tag-primary',
-  '--tag-quality',
-  '--tag-lang',
-  '--tag-audio',
-  '--tag-hdr',
-  '--tag-edition',
-] as const;
-
-function hashText(text: string): number {
-  let h = 0;
-  for (const ch of text) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
-  return h;
-}
-
-function tagStyle(text?: string): { color: string; backgroundColor: string } {
-  const v = TAG_COLOR_VARS[hashText(text ?? '') % TAG_COLOR_VARS.length];
-  return {
-    color: `hsl(var(${v}))`,
-    backgroundColor: `hsl(var(${v}) / 10%)`,
-  };
-}
-
-function sourceStyle(isBuiltin: boolean): {
-  color: string;
-  backgroundColor: string;
-} {
-  const v = isBuiltin ? '--tag-primary' : '--tag-default';
-  return {
-    color: `hsl(var(${v}))`,
-    backgroundColor: `hsl(var(${v}) / 10%)`,
-  };
 }
 
 /** 卡片标签 chips：原样展示，去除与主分类同名重复项并限制数量 */
@@ -161,6 +125,7 @@ interface LocalItem {
   enabled: boolean;
   is_builtin: boolean;
   installed: boolean;
+  visibility?: string;
 }
 
 interface RemoteItem {
@@ -178,6 +143,7 @@ interface ViewItem {
   source_name?: string;
   info: any;
   is_builtin?: boolean;
+  visibility?: string;
 }
 
 const sources = ref<MarketSource[]>([]);
@@ -232,6 +198,7 @@ const displayList = computed<ViewItem[]>(() => {
       remote: false,
       info: item,
       is_builtin: item.is_builtin,
+      visibility: item.visibility,
     });
     seen.add(item.id);
   }
@@ -288,7 +255,7 @@ function itemMatchesTag(item: ViewItem, label: string): boolean {
 const filteredPlugins = computed(() => {
   let result = displayList.value;
   if (sourceFilter.value === BUILTIN_KEY) {
-    result = result.filter((i) => i.is_builtin);
+    result = result.filter((i) => isBuiltinItem(i));
   } else if (sourceFilter.value !== 'all') {
     result = result.filter((i) => i.source_id === sourceFilter.value);
   }
@@ -358,10 +325,25 @@ function rankOf(item: ViewItem): string {
   return st.updatable ? 'updatable' : 'installed';
 }
 
+function isBuiltinItem(item: ViewItem): boolean {
+  return Boolean(item.is_builtin || item.info?.is_builtin);
+}
+
+function isPrivateItem(item: ViewItem): boolean {
+  return (item.visibility ?? item.info?.visibility) === 'private';
+}
+
+function sourceToneOf(item: ViewItem): 'builtin' | 'private' | 'public' {
+  if (isBuiltinItem(item)) return 'builtin';
+  if (isPrivateItem(item)) return 'private';
+  return 'public';
+}
+
 function sourceLabelOf(item: ViewItem): string {
-  if (item.is_builtin) return '内置';
-  if (item.remote) return item.source_name ?? '';
-  return '第三方';
+  if (isBuiltinItem(item)) return '内置';
+  if (isPrivateItem(item)) return '私有';
+  if (item.remote) return item.source_name || '公共';
+  return '公共';
 }
 
 async function loadLocal() {
@@ -381,6 +363,7 @@ async function loadLocal() {
         color: p.color,
         enabled: Boolean(p.enabled),
         is_builtin: Boolean(p.is_builtin),
+        visibility: p.visibility ?? 'public',
         installed: p.installed !== false,
       };
     }
@@ -434,6 +417,21 @@ async function fetchCatalog(source: MarketSource) {
   return entries;
 }
 
+async function loadSourceCatalog(
+  source: MarketSource,
+  forceSynced = false,
+): Promise<RemoteItem[]> {
+  try {
+    const entries = await fetchCatalog(source);
+    // 后端目录未同步时接口返回空数组而不是错误；空目录按冷缓存处理。
+    if (entries.length > 0 || forceSynced) return entries;
+  } catch {
+    // 目录缺失/源异常时回退到同步当前源。
+  }
+  const ok = await doSync(source.source_id);
+  return ok ? await fetchCatalog(source).catch(() => []) : [];
+}
+
 async function loadAllSources(forceSync = false) {
   const targets = sources.value.filter((s) => s.enabled);
   const list = targets.length > 0 ? targets : [...sources.value];
@@ -446,16 +444,20 @@ async function loadAllSources(forceSync = false) {
     if (forceSync) {
       await Promise.all(list.map((s) => doSync(s.source_id)));
     }
-    const catalogs = await Promise.all(
-      list.map((s) => fetchCatalog(s).catch(() => [] as RemoteItem[])),
+    remoteList.value = [];
+    // 按源渐进追加，不再等所有远程详情加载完才渲染本地/已安装插件。
+    await Promise.all(
+      list.map(async (s) => {
+        const entries = await loadSourceCatalog(s, forceSync);
+        remoteList.value = [...remoteList.value, ...entries];
+      }),
     );
-    remoteList.value = catalogs.flat();
   } finally {
     loading.value = false;
   }
 }
 
-async function fetchSources(preferId?: string) {
+async function fetchSources(preferId?: string, forceSync = false) {
   try {
     const payload = (await getMarketSourcesApi()) as { items?: MarketSource[] };
     const items = payload?.items ?? [];
@@ -465,7 +467,7 @@ async function fetchSources(preferId?: string) {
       items.find((s) => s.enabled)?.source_id ??
       items[0]?.source_id ??
       '';
-    await loadAllSources(true);
+    await loadAllSources(forceSync);
   } catch (error: any) {
     notification.error('获取市场源失败', {
       description: error?.message ?? String(error),
@@ -633,8 +635,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="p-4">
-    <PageHeader title="插件市场">
+  <PluginPage class="plugin-catalog-page">
+    <PageHeader
+      title="插件市场"
+      subtitle="发现经过预检的扩展能力，统一管理来源与版本"
+    >
       <template #actions>
         <NButton quaternary size="small" @click="quickAddOfficial">
           <template #icon>
@@ -664,85 +669,106 @@ onMounted(async () => {
       </template>
     </PageHeader>
 
-    <!-- 搜索与筛选 -->
     <div class="market-filter-bar">
-      <NInput
-        v-model:value="searchQuery"
-        placeholder="搜索插件名称、描述或标签..."
-        class="market-search"
-        clearable
-      >
-        <template #prefix>
-          <IconifyIcon
-            icon="lucide:search"
-            class="h-4 w-4 text-muted-foreground"
-          />
-        </template>
-      </NInput>
-
-      <div class="market-filter-group">
-        <button
-          v-for="opt in stateOptions"
-          :key="opt.key"
-          class="market-cat-btn"
-          :class="{ active: stateFilter === opt.key }"
-          @click="stateFilter = opt.key"
+      <div class="market-filter-primary">
+        <NInput
+          v-model:value="searchQuery"
+          placeholder="搜索名称、描述或标签"
+          class="market-search"
+          clearable
         >
-          <IconifyIcon :icon="opt.icon" class="h-3.5 w-3.5" />
-          <span>{{ opt.label }}</span>
-        </button>
-      </div>
+          <template #prefix>
+            <IconifyIcon
+              icon="lucide:search"
+              class="h-4 w-4 text-muted-foreground"
+            />
+          </template>
+        </NInput>
 
-      <div class="market-filter-divider"></div>
-
-      <div class="market-filter-group">
-        <button
-          v-for="opt in sourceOptions"
-          :key="opt.key"
-          class="market-cat-btn"
-          :class="{ active: sourceFilter === opt.key }"
-          @click="sourceFilter = sourceFilter === opt.key ? 'all' : opt.key"
+        <div
+          class="market-state-filter plugin-segmented"
+          aria-label="插件安装状态筛选"
         >
-          <IconifyIcon v-if="opt.icon" :icon="opt.icon" class="h-3.5 w-3.5" />
-          <span>{{ opt.label }}</span>
-        </button>
+          <button
+            v-for="opt in stateOptions"
+            :key="opt.key"
+            type="button"
+            class="plugin-segmented__item"
+            :class="{ 'is-active': stateFilter === opt.key }"
+            :aria-pressed="stateFilter === opt.key"
+            @click="stateFilter = opt.key"
+          >
+            <IconifyIcon :icon="opt.icon" />
+            <span>{{ opt.label }}</span>
+          </button>
+        </div>
+
         <NButton
           v-if="sources.length"
           quaternary
           size="tiny"
           circle
+          class="market-sync-btn"
           title="同步全部来源"
+          aria-label="同步全部来源"
           :loading="syncing || loading"
           @click="handleSyncAll"
         >
           <template #icon>
-            <IconifyIcon icon="lucide:refresh-cw" class="h-3.5 w-3.5" />
+            <IconifyIcon icon="lucide:refresh-cw" />
           </template>
         </NButton>
       </div>
 
-      <div class="market-filter-divider"></div>
+      <div class="market-filter-row">
+        <span class="market-filter-label">
+          <IconifyIcon icon="lucide:layers-3" />
+          来源
+        </span>
+        <div class="market-filter-group market-source-filter">
+          <button
+            v-for="opt in sourceOptions"
+            :key="opt.key"
+            type="button"
+            class="plugin-filter-btn"
+            :class="{ 'is-active': sourceFilter === opt.key }"
+            :aria-pressed="sourceFilter === opt.key"
+            @click="sourceFilter = sourceFilter === opt.key ? 'all' : opt.key"
+          >
+            <IconifyIcon v-if="opt.icon" :icon="opt.icon" />
+            <span>{{ opt.label }}</span>
+          </button>
+        </div>
+      </div>
 
-      <div class="market-filter-group">
-        <button
-          type="button"
-          class="market-cat-btn"
-          :class="{ active: categoryFilter === 'all' }"
-          @click="categoryFilter = 'all'"
-        >
-          <IconifyIcon icon="lucide:layout-grid" class="h-3.5 w-3.5" />
-          <span>全部分类</span>
-        </button>
-        <button
-          v-for="tag in tagFacets"
-          :key="tag"
-          type="button"
-          class="market-cat-btn"
-          :class="{ active: categoryFilter === tag }"
-          @click="categoryFilter = categoryFilter === tag ? 'all' : tag"
-        >
-          <span>{{ tag }}</span>
-        </button>
+      <div class="market-filter-row">
+        <span class="market-filter-label">
+          <IconifyIcon icon="lucide:tags" />
+          分类
+        </span>
+        <div class="market-filter-group market-category-filter">
+          <button
+            type="button"
+            class="plugin-filter-btn"
+            :class="{ 'is-active': categoryFilter === 'all' }"
+            :aria-pressed="categoryFilter === 'all'"
+            @click="categoryFilter = 'all'"
+          >
+            <IconifyIcon icon="lucide:layout-grid" />
+            <span>全部</span>
+          </button>
+          <button
+            v-for="tag in tagFacets"
+            :key="tag"
+            type="button"
+            class="plugin-filter-btn"
+            :class="{ 'is-active': categoryFilter === tag }"
+            :aria-pressed="categoryFilter === tag"
+            @click="categoryFilter = categoryFilter === tag ? 'all' : tag"
+          >
+            <span>{{ tag }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -755,156 +781,142 @@ onMounted(async () => {
       部分市场源上次同步失败，可点击同步按钮或在市场源管理中查看详情
     </NAlert>
 
-    <!-- 插件卡片网格 -->
-    <NSpin :show="loading || syncing">
-      <div
-        v-if="filteredPlugins.length > 0"
-        class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+    <div v-if="loading && displayList.length === 0" class="market-loading">
+      <NSpin size="small" />
+    </div>
+    <div
+      v-else-if="filteredPlugins.length > 0"
+      class="plugin-grid plugin-grid--entries"
+    >
+      <PluginCard
+        v-for="item in filteredPlugins"
+        :key="item.key"
+        class="plugin-entry-card market-card"
+        :class="{ 'is-update-available': stateOf(item).updatable }"
+        interactive
+        :active="stateOf(item).installed"
+        :title="item.info?.name ?? item.id"
+        :icon="item.info?.icon"
+        :version="item.info?.version ?? ''"
+        :description="item.info?.description"
+        :source="sourceToneOf(item)"
+        :source-label="sourceLabelOf(item)"
+        :meta="categoryLabel(item.info?.category)"
       >
-        <NCard
-          v-for="item in filteredPlugins"
-          :key="item.key"
-          size="small"
-          class="market-card"
-        >
-          <div class="market-card-body">
-            <div class="flex items-start gap-3">
-              <div
-                class="market-icon"
-                :style="{
-                  backgroundColor: item.info?.color
-                    ? `${item.info.color}18`
-                    : 'hsl(var(--primary) / 8%)',
-                  color: item.info?.color || 'hsl(var(--primary))',
-                }"
-              >
-                <img
-                  v-if="isRemoteIcon(item.info?.icon)"
-                  :src="item.info?.icon"
-                  class="h-6 w-6 object-contain"
-                  @error="($event.target as HTMLElement).style.display = 'none'"
-                />
-                <IconifyIcon
-                  v-else
-                  :icon="item.info?.icon || 'lucide:puzzle'"
-                  class="h-6 w-6"
-                />
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="market-name truncate">{{
-                    item.info?.name ?? item.id
-                  }}</span>
-                </div>
-                <div class="market-version">
-                  v{{ item.info?.version ?? '…' }}
-                  <NTag
-                    v-if="sourceLabelOf(item)"
-                    size="tiny"
-                    :bordered="false"
-                    :style="sourceStyle(Boolean(item.is_builtin))"
-                    class="ml-1"
-                  >
-                    {{ sourceLabelOf(item) }}
-                  </NTag>
-                </div>
-              </div>
-            </div>
+        <template #status>
+          <PluginBadge
+            :tone="
+              stateOf(item).updatable
+                ? 'warning'
+                : stateOf(item).installed
+                  ? 'success'
+                  : 'neutral'
+            "
+            :icon="
+              stateOf(item).updatable
+                ? 'lucide:refresh-cw'
+                : stateOf(item).installed
+                  ? 'lucide:circle-check'
+                  : 'lucide:package-plus'
+            "
+          >
+            {{
+              stateOf(item).updatable
+                ? '可更新'
+                : stateOf(item).installed
+                  ? '已安装'
+                  : '可安装'
+            }}
+          </PluginBadge>
+        </template>
 
-            <div class="market-desc">
-              {{ item.info?.description || '暂无描述' }}
-            </div>
+        <template #tags>
+          <span
+            v-for="chip in tagChips(item)"
+            :key="chip.key"
+            class="plugin-tag"
+          >
+            {{ chip.text }}
+          </span>
+        </template>
 
-            <div class="market-tags">
-              <NTag
-                v-for="chip in tagChips(item)"
-                :key="chip.key"
-                size="tiny"
-                :bordered="false"
-                :style="tagStyle(chip.text)"
-              >
-                {{ chip.text }}
-              </NTag>
-              <NTag
-                v-if="item.info?.category"
-                size="tiny"
-                :bordered="false"
-                :style="tagStyle(categoryLabel(item.info?.category))"
-              >
-                {{ categoryLabel(item.info?.category) }}
-              </NTag>
-            </div>
-
-            <div class="market-footer">
-              <span class="market-author">
-                {{ item.info?.author || item.info?.license || '未知作者' }}
-              </span>
-              <NButton
-                v-if="!stateOf(item).installed && !item.remote"
-                size="tiny"
-                type="primary"
-                @click="handleLocalInstall(item)"
-              >
-                <IconifyIcon icon="lucide:plus" class="mr-1 h-3 w-3" />
-                安装
-              </NButton>
-              <NButton
-                v-else-if="!stateOf(item).installed"
-                size="tiny"
-                type="primary"
-                @click="openInstall(item)"
-              >
-                <IconifyIcon icon="lucide:download" class="mr-1 h-3 w-3" />
-                安装
-              </NButton>
-              <NButton
-                v-else-if="stateOf(item).updatable"
-                size="tiny"
-                type="warning"
-                @click="handleUpdate(item)"
-              >
-                <IconifyIcon icon="lucide:refresh-cw" class="mr-1 h-3 w-3" />
-                更新至 {{ stateOf(item).targetVersion }}
-              </NButton>
-              <NTag
-                v-else
-                size="tiny"
-                :bordered="false"
-                class="market-installed-tag"
-              >
-                已安装 v{{ localPool[item.id]?.version }}
-              </NTag>
-            </div>
+        <template #footer>
+          <span
+            class="market-author"
+            :title="item.info?.author || item.info?.license || '未知作者'"
+          >
+            <IconifyIcon icon="lucide:user-round" />
+            <span>{{
+              item.info?.author || item.info?.license || '未知作者'
+            }}</span>
+          </span>
+          <div class="plugin-card__actions">
+            <NButton
+              v-if="!stateOf(item).installed && !item.remote"
+              size="tiny"
+              type="primary"
+              @click="handleLocalInstall(item)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:plus" />
+              </template>
+              安装
+            </NButton>
+            <NButton
+              v-else-if="!stateOf(item).installed"
+              size="tiny"
+              type="primary"
+              @click="openInstall(item)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:download" />
+              </template>
+              安装
+            </NButton>
+            <NButton
+              v-else-if="stateOf(item).updatable"
+              size="tiny"
+              type="warning"
+              secondary
+              @click="handleUpdate(item)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:refresh-cw" />
+              </template>
+              更新至 {{ stateOf(item).targetVersion }}
+            </NButton>
+            <span v-else class="market-installed-state">
+              <IconifyIcon icon="lucide:circle-check" />
+              v{{ localPool[item.id]?.version }} 已安装
+            </span>
           </div>
-        </NCard>
-      </div>
+        </template>
+      </PluginCard>
+    </div>
 
-      <div v-else class="market-empty">
-        <NEmpty description="暂无符合条件的插件">
+    <PluginState
+      v-else
+      title="没有符合条件的插件"
+      description="调整关键词或清除筛选，查看其他可用扩展。"
+    >
+      <template #actions>
+        <NButton
+          quaternary
+          size="small"
+          @click="
+            searchQuery = '';
+            categoryFilter = 'all';
+            stateFilter = 'all';
+            sourceFilter = 'all';
+          "
+        >
           <template #icon>
-            <IconifyIcon
-              icon="lucide:puzzle"
-              class="h-12 w-12 text-muted-foreground/40"
-            />
+            <IconifyIcon icon="lucide:filter-x" />
           </template>
-          <template #extra>
-            <div class="mt-2">
-              <NButton
-                quaternary
-                @click="
-                  searchQuery = '';
-                  categoryFilter = 'all';
-                  stateFilter = 'all';
-                  sourceFilter = 'all';
-                "
-              >
-                清除筛选
-              </NButton>
-            </div>
-          </template>
-        </NEmpty>
-      </div>
-    </NSpin>
+          清除筛选
+        </NButton>
+      </template>
+    </PluginState>
 
     <!-- 市场源管理 -->
     <NModal
@@ -1019,151 +1031,12 @@ onMounted(async () => {
         </div>
       </NSpin>
     </NModal>
-  </div>
+  </PluginPage>
 </template>
 
 <style scoped>
-.market-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  margin-bottom: 1.5rem;
-}
-
-.market-search {
-  width: 100%;
-}
-
-.market-filter-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.market-filter-divider {
-  width: 1px;
-  height: 1.5rem;
-  background: hsl(var(--border));
-}
-
-.market-cat-btn {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-  padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-  background-color: hsl(var(--muted) / 20%);
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  transition: all 0.2s ease;
-}
-
-.market-cat-btn:hover {
-  color: hsl(var(--foreground));
-  background-color: hsl(var(--muted) / 35%);
-}
-
-.market-cat-btn.active {
-  color: hsl(var(--primary));
-  background-color: hsl(var(--primary) / 10%);
-  border-color: hsl(var(--primary) / 25%);
-}
-
 .market-alert {
   margin-bottom: 1rem;
-}
-
-.market-card {
-  border: 1px solid hsl(var(--border) / 60%);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.market-card:hover {
-  border-color: hsl(var(--border));
-  box-shadow: 0 8px 24px hsl(var(--border) / 35%);
-  transform: translateY(-3px);
-}
-
-.market-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.market-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 3rem;
-  height: 3rem;
-  background: hsl(var(--primary) / 8%);
-  border-radius: 0.75rem;
-}
-
-.market-name {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.4;
-  color: hsl(var(--card-foreground));
-}
-
-.market-version {
-  margin-top: 0.125rem;
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-}
-
-.market-desc {
-  display: -webkit-box;
-  min-height: 2.5rem;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: hsl(var(--muted-foreground));
-  -webkit-box-orient: vertical;
-}
-
-.market-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-:deep(.market-installed-tag) {
-  height: 1.375rem;
-  padding: 0 0.375rem;
-  font-size: 0.6875rem;
-  color: hsl(var(--muted-foreground));
-  background-color: hsl(var(--muted) / 25%);
-}
-
-.market-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 0.75rem;
-  margin-top: 0.25rem;
-  border-top: 1px solid hsl(var(--border) / 40%);
-}
-
-.market-author {
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-}
-
-.market-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 4rem 1rem;
 }
 
 .modal-section + .modal-section {
@@ -1259,13 +1132,6 @@ onMounted(async () => {
   margin-top: 1rem;
 }
 
-@media (min-width: 640px) {
-  .market-search {
-    flex-shrink: 0;
-    width: 18rem;
-  }
-}
-
 @media (max-width: 640px) {
   .source-manager-item {
     flex-direction: column;
@@ -1276,5 +1142,12 @@ onMounted(async () => {
     justify-content: flex-end;
     width: 100%;
   }
+}
+
+.market-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
 }
 </style>

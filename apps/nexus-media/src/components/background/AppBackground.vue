@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { useAppBackground } from '#/composables/useAppBackground';
+import { useImageAccent } from '#/composables/useImageAccent';
 
 const emit = defineEmits<{
   error: [];
@@ -11,6 +12,7 @@ const emit = defineEmits<{
 
 const { backgroundBlur, backgroundUrls, loadAppBackground } =
   useAppBackground();
+const { apply: applyImageAccent, clear: clearImageAccent } = useImageAccent();
 const isMobile = ref(false);
 const failedUrl = ref('');
 const activeUrl = computed(() =>
@@ -40,7 +42,13 @@ watch(activeUrl, () => {
 
 function handleError() {
   failedUrl.value = activeUrl.value;
+  clearImageAccent();
   emit('error');
+}
+
+function handleLoad(url: string) {
+  applyImageAccent(url);
+  emit('ready', url, desktopFallback.value);
 }
 
 onMounted(() => {
@@ -52,6 +60,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   mediaQuery?.removeEventListener('change', updateDevice);
+  clearImageAccent();
 });
 </script>
 
@@ -68,7 +77,7 @@ onBeforeUnmount(() => {
       :key="displayUrl"
       :src="displayUrl"
       alt=""
-      @load="emit('ready', displayUrl, desktopFallback)"
+      @load="handleLoad(displayUrl)"
       @error="handleError"
     />
     <div class="app-background__veil"></div>
@@ -86,14 +95,14 @@ onBeforeUnmount(() => {
 
 .app-background__image {
   position: absolute;
-  inset: -4%;
-  width: 108%;
-  height: 108%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center;
   opacity: 0.78;
   filter: blur(var(--app-background-blur, 12px)) saturate(82%) brightness(0.9);
-  transform: scale(1.04);
+  transform: scale(1.08);
 }
 
 .app-background__veil {

@@ -125,12 +125,42 @@ const seasons = ref<
 >([]);
 const selectedSeasons = ref<number[]>([]);
 const policy = ref('auto');
-const policyOptions = [
-  { label: '跟随来源（推荐）', value: 'auto' },
-  { label: '豆瓣为主', value: 'douban_primary' },
-  { label: 'TMDB 为主', value: 'tmdb_primary' },
-  { label: 'Bangumi 为主', value: 'bangumi_primary' },
-];
+const policyOptions = computed(() => {
+  const options = [{ label: '跟随来源（推荐）', value: 'auto' }];
+  const profile = String((props.item as any)?.content_profile || '').trim();
+  const anchor = String(props.item?.anchor_provider || '').trim();
+  const pluginProfile = profile && !['', 'anime', 'default'].includes(profile);
+  if (pluginProfile) {
+    options.push({
+      label: `仅使用 ${getContentProfileLabel(profile) || profile} 聚合`,
+      value: `provider_only:${profile}`,
+    });
+  } else {
+    options.push(
+      { label: '豆瓣为主', value: 'douban_primary' },
+      { label: 'TMDB 为主', value: 'tmdb_primary' },
+      { label: 'Bangumi 为主', value: 'bangumi_primary' },
+    );
+  }
+  const sourceProvider = String((props.item as any)?.provider || '').trim();
+  const actualSource =
+    sourceProvider &&
+    !['content_id', 'local', 'preview'].includes(sourceProvider)
+      ? sourceProvider
+      : '';
+  const usableAnchor =
+    anchor && !['content_id', 'local', 'preview', 'tmdb'].includes(anchor)
+      ? anchor
+      : '';
+  const onlySource = actualSource || usableAnchor;
+  if (onlySource && onlySource !== profile) {
+    options.push({
+      label: `仅使用来源 ${onlySource}`,
+      value: `provider_only:${onlySource}`,
+    });
+  }
+  return options;
+});
 const subscribedSeasons = ref<number[]>([]);
 // 优先展示默认订阅配置；未配置时才回退全部已授权站点
 const siteSummary = ref<{ rss: number; search: number }>({ rss: 0, search: 0 });

@@ -245,7 +245,7 @@ onMounted(fetch);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader
       title="存储后端"
       subtitle="配置本地或远程存储后端，用于同步和转移"

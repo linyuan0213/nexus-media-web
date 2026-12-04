@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Props } from './types';
 
-import { breakpointsTailwind, useBreakpoints } from '@vueuse/core';
 import { preferences } from '@vben-core/preferences';
 import {
   Card,
@@ -11,6 +10,8 @@ import {
   TabsTrigger,
   VbenAvatar,
 } from '@vben-core/shadcn-ui';
+
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core';
 
 import { Page } from '../../components';
 
@@ -75,19 +76,23 @@ const isMobile = smaller('md');
           :orientation="isMobile ? 'horizontal' : 'vertical'"
           class="p-2 md:m-4"
         >
-          <TabsList class="grid w-full grid-cols-3 bg-card md:grid-cols-1">
+          <TabsList
+            class="profile-tabs grid w-full grid-cols-3 bg-card md:grid-cols-1"
+          >
             <TabsTrigger
               v-for="tab in tabs"
               :key="tab.value"
               :value="tab.value"
-              class="h-11 justify-center md:h-12 md:justify-start data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              class="profile-tab-trigger h-11 justify-center md:h-12 md:justify-start data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
             >
               {{ tab.label }}
             </TabsTrigger>
           </TabsList>
         </Tabs>
       </Card>
-      <Card class="mt-4 w-full flex-auto p-4 md:ml-4 md:mt-0 md:w-5/6 md:p-8">
+      <Card
+        class="profile-content-card mt-4 w-full flex-auto p-4 md:ml-4 md:mt-0 md:w-5/6 md:p-8"
+      >
         <slot name="content"></slot>
       </Card>
     </div>

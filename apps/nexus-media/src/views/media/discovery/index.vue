@@ -6,11 +6,13 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { IconifyIcon } from '@vben/icons';
 
-import { NButton, NSelect, NSpin } from 'naive-ui';
+import { NButton, NPopover, NSpin } from 'naive-ui';
 
 import {
   getDiscoveryItemsApi,
   getDiscoveryProvidersApi,
+  getMetadataProvidersApi,
+  searchMetadataApi,
 } from '#/api/modules/media';
 import {
   getMovieSubscriptionApi,
@@ -26,10 +28,31 @@ import {
   PluginSlot,
 } from '#/plugin-framework';
 
+import DiscoverySearchBar from './components/DiscoverySearchBar.vue';
+import {
+  buildDiscoveryMetadataSearchParams,
+  type DiscoveryMetadataProviderInfo,
+  discoveryMetadataSearchTimeout,
+  mapDiscoveryMetadataHit,
+  supportsDiscoveryMetadataSearch,
+} from './discoverySearch';
+
 const route = useRoute();
 const router = useRouter();
 
 const sources = ref<DiscoveryApi.Source[]>([]);
+const metadataProviders = ref<Record<string, DiscoveryMetadataProviderInfo>>(
+  {},
+);
+const metadataProvidersLoaded = ref(false);
+const metadataSearchKeyword = ref('');
+const metadataSearchActive = ref(false);
+const metadataSearchLoading = ref(false);
+const metadataSearchResults = ref<DiscoveryApi.Item[]>([]);
+const metadataSearchError = ref<null | { message: string; retryable: boolean }>(
+  null,
+);
+let metadataSearchRequestToken = 0;
 const activeProvider = ref('');
 const activeFeed = ref('');
 const items = ref<DiscoveryApi.Item[]>([]);
@@ -50,6 +73,7 @@ const selectedGenre = ref('');
 const selectedCountry = ref('');
 const countryOptions = ref<Array<{ label: string; value: string }>>([]);
 const selectedSort = ref('');
+const sortPopoverVisible = ref(false);
 const sortOptions = ref<Array<{ label: string; value: string }>>([]);
 const sortOptionsFeed = ref('');
 const genreOptions = ref<Array<{ label: string; value: string }>>([]);
@@ -68,6 +92,65 @@ const sentinelRef = ref<HTMLElement | null>(null);
 let loadMoreObserver: IntersectionObserver | null = null;
 let scrollCheckFrame = 0;
 const PREF_KEY = 'nexus.discovery.preference';
+
+interface DiscoveryFilterPreference {
+  year?: string;
+  seasonQuarter?: string;
+  weekday?: string;
+  genre?: string;
+  country?: string;
+  sort?: string;
+}
+
+interface DiscoveryOption {
+  label: string;
+  value: string;
+}
+
+interface DiscoveryFacetPreference {
+  genre?: DiscoveryOption[];
+  country?: DiscoveryOption[];
+  sort?: DiscoveryOption[];
+}
+
+interface DiscoverySelectionPreference {
+  feed?: string;
+  provider?: string;
+}
+
+interface DiscoveryPreference {
+  provider?: string;
+  feed?: string;
+  lastRoute?: string;
+  routes?: Record<string, DiscoverySelectionPreference>;
+  filters?: Record<string, DiscoveryFilterPreference>;
+  lastFilters?: DiscoveryFilterPreference;
+  facetOptions?: Record<string, DiscoveryFacetPreference>;
+}
+
+function readPreference(): DiscoveryPreference {
+  try {
+    return JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function filterPreferenceKey(provider: string, feed: string): string {
+  return provider && feed ? `${provider}:${feed}` : '';
+}
+
+function cloneOptions(options?: DiscoveryOption[]): DiscoveryOption[] {
+  return (options || []).map((item) => ({ ...item }));
+}
+
+function ensureSelectedOption(
+  options: DiscoveryOption[],
+  value: string,
+): DiscoveryOption[] {
+  if (!value || options.some((item) => item.value === value)) return options;
+  return [...options, { label: value, value }];
+}
 
 const pageTitleMap: Record<string, string> = {
   DiscoveryAll: '排行榜',
@@ -90,10 +173,105 @@ const routePreset: Record<string, { feed?: string; provider?: string }> = {
   TmdbTv: { feed: 'popular_tvs', provider: 'tmdb' },
 };
 
+function currentRouteName(): string {
+  return String(route.name || '');
+}
+
+function isDiscoveryRoute(name: string): boolean {
+  return name in routePreset;
+}
+
 const pageTitle = computed(() => pageTitleMap[String(route.name)] || '探索');
 const activeSource = computed(() =>
   sources.value.find((item) => item.provider === activeProvider.value),
 );
+const activeMetadataProvider = computed(
+  () => metadataProviders.value[activeProvider.value],
+);
+const metadataSearchTimeoutMs = computed(() =>
+  discoveryMetadataSearchTimeout(activeSource.value?.visibility),
+);
+const metadataSearchSupported = computed(() =>
+  supportsDiscoveryMetadataSearch(activeMetadataProvider.value),
+);
+const metadataSearchDisabledReason = computed(() => {
+  if (!metadataProvidersLoaded.value) return '搜索来源加载中';
+  return metadataSearchSupported.value ? '' : '该来源暂不支持关键词搜索';
+});
+
+const visibleItems = computed(() =>
+  metadataSearchActive.value ? metadataSearchResults.value : items.value,
+);
+const contentLoading = computed(() =>
+  metadataSearchActive.value ? metadataSearchLoading.value : loading.value,
+);
+const activeContentError = computed(() =>
+  metadataSearchActive.value ? metadataSearchError.value : loadError.value,
+);
+
+async function performMetadataSearch() {
+  const params = buildDiscoveryMetadataSearchParams({
+    feed: activeFeed.value,
+    keyword: metadataSearchKeyword.value,
+    provider: activeProvider.value,
+    providerInfo: activeMetadataProvider.value,
+  });
+  if (!params) return;
+  metadataSearchActive.value = true;
+  const token = ++metadataSearchRequestToken;
+  metadataSearchLoading.value = true;
+  metadataSearchError.value = null;
+  try {
+    const res: any = await Promise.race([
+      searchMetadataApi(params),
+      new Promise((_, reject) => {
+        window.setTimeout(() => {
+          const error: any = new Error('元数据搜索超时，请重试');
+          error.code = 'METADATA_TIMEOUT';
+          reject(error);
+        }, metadataSearchTimeoutMs.value);
+      }),
+    ]);
+    if (token !== metadataSearchRequestToken) return;
+    const list = Array.isArray(res) ? res : res?.data || [];
+    metadataSearchResults.value = list.map((item: any) =>
+      mapDiscoveryMetadataHit(item, activeProvider.value),
+    );
+  } catch (error: any) {
+    if (token !== metadataSearchRequestToken) return;
+    metadataSearchResults.value = [];
+    metadataSearchError.value = {
+      message: error?.message || '元数据搜索失败',
+      retryable: true,
+    };
+  } finally {
+    if (token === metadataSearchRequestToken)
+      metadataSearchLoading.value = false;
+  }
+}
+
+function handleMetadataSearch() {
+  const keyword = metadataSearchKeyword.value.trim();
+  if (!keyword || !metadataSearchSupported.value) return;
+  metadataSearchActive.value = true;
+  void performMetadataSearch();
+}
+
+function exitMetadataSearch(loadBrowse = true) {
+  metadataSearchRequestToken += 1;
+  metadataSearchActive.value = false;
+  metadataSearchLoading.value = false;
+  metadataSearchResults.value = [];
+  metadataSearchError.value = null;
+  metadataSearchKeyword.value = '';
+  if (loadBrowse && items.value.length === 0) void loadItems(true);
+}
+
+function retryCurrentContent() {
+  if (metadataSearchActive.value) void performMetadataSearch();
+  else void loadItems(true);
+}
+
 const SOURCE_PRIORITY = [
   'tmdb',
   'douban',
@@ -145,14 +323,45 @@ const supportsWeekday = computed(() =>
 const supportsGenre = computed(() =>
   (activeFeedConfig.value?.facets || []).includes('genre'),
 );
-const supportsSort = computed(() =>
-  (activeFeedConfig.value?.facets || []).includes('sort'),
+const supportsSort = computed(
+  () =>
+    (activeFeedConfig.value?.facets || []).includes('sort') ||
+    Boolean(activeFeedConfig.value?.supported_sorts?.length),
 );
+const GLOBAL_SORT_LABELS: Record<string, string> = {
+  rating_desc: '评分最高',
+  rating_asc: '评分最低',
+  year_desc: '年份最新',
+  year_asc: '年份最早',
+  release_date_desc: '最新发布',
+  release_date_asc: '最早发布',
+};
+const availableSortOptions = computed(() => {
+  const globalValues = activeFeedConfig.value?.supported_sorts || [];
+  const globalOptions = globalValues.map((value) => ({
+    label: GLOBAL_SORT_LABELS[value] || value,
+    value,
+  }));
+  const globalSet = new Set(globalValues);
+  return [
+    { label: '默认排序', value: '' },
+    ...globalOptions,
+    ...sortOptions.value.filter((item) => !globalSet.has(item.value)),
+  ];
+});
+const sortButtonTitle = computed(() => {
+  const selected = availableSortOptions.value.find(
+    (item) => item.value === selectedSort.value,
+  );
+  return selected ? `排序：${selected.label}` : '默认排序';
+});
 const supportsCountry = computed(() =>
   (activeFeedConfig.value?.facets || []).includes('country'),
 );
-const hasGenreOptions = computed(() =>
-  genreOptions.value.some((item) => item.value !== '其他'),
+const hasGenreOptions = computed(
+  () =>
+    Boolean(selectedGenre.value) ||
+    genreOptions.value.some((item) => item.value !== '其他'),
 );
 const yearOptions = computed(() => {
   const current = new Date().getFullYear();
@@ -183,11 +392,30 @@ function selectSeasonQuarter(value: string) {
   if (!selectedYear.value) {
     selectedYear.value = String(new Date().getFullYear());
   }
+  savePreference();
   loadItems(true);
 }
 
 function unwrap<T>(res: any): T {
   return (res?.data ?? res) as T;
+}
+
+async function loadMetadataProviders() {
+  metadataProvidersLoaded.value = false;
+  try {
+    const res: any = await getMetadataProvidersApi();
+    const list = Array.isArray(res) ? res : res?.data || [];
+    metadataProviders.value = Object.fromEntries(
+      list.map((item: any) => [
+        String(item.provider),
+        item as DiscoveryMetadataProviderInfo,
+      ]),
+    );
+  } catch {
+    metadataProviders.value = {};
+  } finally {
+    metadataProvidersLoaded.value = true;
+  }
 }
 
 async function loadSources() {
@@ -204,15 +432,29 @@ async function loadSources() {
 
 function applyPreset() {
   if (!sources.value.length) return;
-  const preset = routePreset[String(route.name)] || {};
-  let saved: { feed?: string; provider?: string };
-  try {
-    saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-  } catch {
-    saved = {};
-  }
-  const wantedProvider = preset.provider || saved.provider;
-  const wantedFeed = preset.feed || saved.feed;
+  const routeName = currentRouteName();
+  if (!isDiscoveryRoute(routeName)) return;
+  const preference = readPreference();
+  const preset = routePreset[routeName] || {};
+  const remembered = preference.routes?.[routeName];
+  // 兼容旧数据：上次停留的就是当前路由时，沿用其 provider/feed。
+  const lastRouteSelection =
+    !remembered &&
+    preference.lastRoute === routeName &&
+    preference.provider &&
+    preference.feed
+      ? { provider: preference.provider, feed: preference.feed }
+      : undefined;
+  const wantedProvider =
+    remembered?.provider ||
+    lastRouteSelection?.provider ||
+    preset.provider ||
+    preference.provider;
+  const wantedFeed =
+    remembered?.feed ||
+    lastRouteSelection?.feed ||
+    preset.feed ||
+    preference.feed;
   const source =
     sources.value.find((item) => item.provider === wantedProvider) ||
     sources.value[0];
@@ -221,6 +463,8 @@ function applyPreset() {
   const feed =
     source.feeds.find((item) => item.key === wantedFeed) || source.feeds[0];
   activeFeed.value = feed?.key || '';
+  restoreFeedFilters(source.provider, activeFeed.value);
+  savePreference();
 }
 
 let loadSeq = 0;
@@ -308,22 +552,21 @@ async function loadItems(reset = false, force = false) {
       return;
     }
     loadError.value = null;
+    let facetsChanged = false;
     if (supportsSort.value) {
       const feedKey = `${provider}:${feed}`;
       if (sortOptionsFeed.value !== feedKey) {
         const facets: any[] = (result as any)?.facets?.sort || [];
         if (facets.length) {
-          sortOptions.value = facets.map((item) => ({
-            label: String(item.label || item.value),
-            value: String(item.value),
-          }));
-          if (
-            selectedSort.value &&
-            !sortOptions.value.some((item) => item.value === selectedSort.value)
-          ) {
-            selectedSort.value = '';
-          }
+          sortOptions.value = ensureSelectedOption(
+            facets.map((item) => ({
+              label: String(item.label || item.value),
+              value: String(item.value),
+            })),
+            selectedSort.value,
+          );
           sortOptionsFeed.value = feedKey;
+          facetsChanged = true;
         }
       }
     }
@@ -334,22 +577,21 @@ async function loadItems(reset = false, force = false) {
         label: String(item.label || item.value),
         value: String(item.value),
       }));
-      if (reset) {
-        countryOptions.value = nextOptions;
-      } else {
-        const known = new Set(countryOptions.value.map((item) => item.value));
-        countryOptions.value = [
-          ...countryOptions.value,
-          ...nextOptions.filter((item) => !known.has(item.value)),
-        ];
-      }
-      if (
-        selectedCountry.value &&
-        !countryOptions.value.some(
-          (item) => item.value === selectedCountry.value,
-        )
-      ) {
-        selectedCountry.value = '';
+      if (nextOptions.length) {
+        if (reset) {
+          countryOptions.value = nextOptions;
+        } else {
+          const known = new Set(countryOptions.value.map((item) => item.value));
+          countryOptions.value = [
+            ...countryOptions.value,
+            ...nextOptions.filter((item) => !known.has(item.value)),
+          ];
+        }
+        countryOptions.value = ensureSelectedOption(
+          countryOptions.value,
+          selectedCountry.value,
+        );
+        facetsChanged = true;
       }
     }
     if (supportsGenre.value) {
@@ -358,22 +600,19 @@ async function loadItems(reset = false, force = false) {
       if (genreOptionsFeed.value !== feedKey) {
         const facets: any[] = (result as any)?.facets?.genre || [];
         if (facets.length) {
-          genreOptions.value = facets.map((item) => ({
-            label: String(item.label || item.value),
-            value: String(item.value),
-          }));
-          if (
-            selectedGenre.value &&
-            !genreOptions.value.some(
-              (item) => item.value === selectedGenre.value,
-            )
-          ) {
-            selectedGenre.value = '';
-          }
+          genreOptions.value = ensureSelectedOption(
+            facets.map((item) => ({
+              label: String(item.label || item.value),
+              value: String(item.value),
+            })),
+            selectedGenre.value,
+          );
           genreOptionsFeed.value = feedKey;
+          facetsChanged = true;
         }
       }
     }
+    if (facetsChanged) saveFacetOptions(provider, feed);
     const list = result?.items || [];
     const merged = reset ? list : [...items.value, ...list];
     const seen = new Set<string>();
@@ -434,11 +673,14 @@ function beginTabSwitch() {
 
 async function selectProvider(provider: string) {
   if (provider === activeProvider.value) return;
+  if (metadataSearchActive.value) exitMetadataSearch(false);
+  metadataSearchKeyword.value = '';
   activeProvider.value = provider;
   activeFeed.value =
     sources.value.find((item) => item.provider === provider)?.feeds[0]?.key ||
     '';
   beginTabSwitch();
+  restoreFeedFilters(provider, activeFeed.value);
   savePreference();
   // 等 facets/activeFeedConfig 重新计算后再请求，避免切 tab 仍用旧榜单参数。
   await nextTick();
@@ -447,18 +689,21 @@ async function selectProvider(provider: string) {
 
 function selectSort(value: string) {
   selectedSort.value = value;
+  savePreference();
   loadItems(true);
+}
+
+function chooseSort(value: string) {
+  selectSort(value);
+  sortPopoverVisible.value = false;
 }
 
 async function selectFeed(feed: string) {
   if (feed === activeFeed.value) return;
+  metadataSearchKeyword.value = '';
   activeFeed.value = feed;
-  // Top250 等全量榜单不应继承上一个榜单的年份筛选，否则会被过滤成空。
-  selectedYear.value = '';
-  selectedGenre.value = '';
-  selectedCountry.value = '';
-  selectedSort.value = '';
   beginTabSwitch();
+  restoreFeedFilters(activeProvider.value, feed);
   savePreference();
   await nextTick();
   loadItems(true);
@@ -687,30 +932,152 @@ function handleCardSearch(item: DiscoveryApi.Item) {
   });
 }
 
-function savePreference() {
+function saveFacetOptions(provider: string, feed: string) {
+  const key = filterPreferenceKey(provider, feed);
+  if (!key) return;
+  const previous = readPreference();
+  const saved = previous.facetOptions?.[key];
   localStorage.setItem(
     PREF_KEY,
-    JSON.stringify({ provider: activeProvider.value, feed: activeFeed.value }),
+    JSON.stringify({
+      ...previous,
+      facetOptions: {
+        ...previous.facetOptions,
+        [key]: {
+          genre: genreOptions.value.length
+            ? cloneOptions(genreOptions.value)
+            : saved?.genre,
+          country: countryOptions.value.length
+            ? cloneOptions(countryOptions.value)
+            : saved?.country,
+          sort: sortOptions.value.length
+            ? cloneOptions(sortOptions.value)
+            : saved?.sort,
+        },
+      },
+    }),
   );
+}
+
+function savePreference() {
+  const previous = readPreference();
+  const key = filterPreferenceKey(activeProvider.value, activeFeed.value);
+  const current: DiscoveryFilterPreference = {
+    year: selectedYear.value,
+    seasonQuarter: selectedSeasonQuarter.value,
+    weekday: selectedWeekday.value,
+    genre: selectedGenre.value,
+    country: selectedCountry.value,
+    sort: selectedSort.value,
+  };
+  const routeName = currentRouteName();
+  const discoveryRoute = isDiscoveryRoute(routeName);
+  const filters = { ...previous.filters };
+  if (key) filters[key] = current;
+  const routes = { ...previous.routes };
+  if (discoveryRoute) {
+    routes[routeName] = {
+      provider: activeProvider.value,
+      feed: activeFeed.value,
+    };
+  }
+  const facetOptions = { ...previous.facetOptions };
+  if (key) {
+    const saved = facetOptions[key];
+    facetOptions[key] = {
+      genre: genreOptions.value.length
+        ? cloneOptions(genreOptions.value)
+        : saved?.genre,
+      country: countryOptions.value.length
+        ? cloneOptions(countryOptions.value)
+        : saved?.country,
+      sort: sortOptions.value.length
+        ? cloneOptions(sortOptions.value)
+        : saved?.sort,
+    };
+  }
+  localStorage.setItem(
+    PREF_KEY,
+    JSON.stringify({
+      provider: activeProvider.value,
+      feed: activeFeed.value,
+      lastRoute: discoveryRoute ? routeName : previous.lastRoute,
+      routes,
+      filters,
+      lastFilters: current,
+      facetOptions,
+    }),
+  );
+}
+
+function restoreFeedFilters(provider: string, feed: string) {
+  const preference = readPreference();
+  const key = filterPreferenceKey(provider, feed);
+  const savedState = key ? preference.filters?.[key] : undefined;
+  const sameSelection =
+    preference.provider === provider && preference.feed === feed;
+  const state =
+    savedState || (sameSelection ? preference.lastFilters : undefined);
+  selectedYear.value = state?.year || '';
+  selectedSeasonQuarter.value =
+    state?.seasonQuarter || currentSeason().split('-q')[1] || '1';
+  selectedWeekday.value = state?.weekday || '';
+  selectedGenre.value = state?.genre || '';
+  selectedCountry.value = state?.country || '';
+  selectedSort.value = state?.sort || '';
+  const options = key ? preference.facetOptions?.[key] : undefined;
+  genreOptions.value = ensureSelectedOption(
+    cloneOptions(options?.genre),
+    selectedGenre.value,
+  );
+  countryOptions.value = ensureSelectedOption(
+    cloneOptions(options?.country),
+    selectedCountry.value,
+  );
+  sortOptions.value = ensureSelectedOption(
+    cloneOptions(options?.sort),
+    selectedSort.value,
+  );
+  genreOptionsFeed.value = '';
+  sortOptionsFeed.value = '';
 }
 
 function selectYear(value: string) {
   selectedYear.value = value;
+  savePreference();
   loadItems(true);
 }
 
 function selectWeekday(value: string) {
   selectedWeekday.value = value;
+  savePreference();
   loadItems(true);
 }
 
 function selectGenre(value: string) {
   selectedGenre.value = value;
+  savePreference();
   loadItems(true);
 }
 
 function selectCountry(value: string) {
   selectedCountry.value = value;
+  savePreference();
+  loadItems(true);
+}
+
+function resetDiscoveryFilters() {
+  if (metadataSearchActive.value) {
+    exitMetadataSearch();
+    return;
+  }
+  selectedYear.value = '';
+  selectedSeasonQuarter.value = currentSeason().split('-q')[1] || '1';
+  selectedWeekday.value = '';
+  selectedGenre.value = '';
+  selectedCountry.value = '';
+  selectedSort.value = '';
+  savePreference();
   loadItems(true);
 }
 
@@ -775,7 +1142,9 @@ watch(
 
 watch(
   () => route.name,
-  async () => {
+  async (name) => {
+    if (!isDiscoveryRoute(String(name || ''))) return;
+    if (metadataSearchActive.value) exitMetadataSearch();
     applyPreset();
     await nextTick();
     loadItems(true);
@@ -807,6 +1176,7 @@ watch(
 );
 
 onMounted(async () => {
+  void loadMetadataProviders();
   // 榜单数据优先：订阅状态只影响卡片角标，等首屏数据渲染后再后台加载。
   await loadSources();
   await loadItems(true);
@@ -828,11 +1198,29 @@ onUnmounted(() => {
   <div class="p-4">
     <PageHeader :title="pageTitle" subtitle="按来源浏览榜单、季度新番与新剧">
       <template #actions>
+        <DiscoverySearchBar
+          v-model:keyword="metadataSearchKeyword"
+          :source-name="activeSource?.name || '当前来源'"
+          :disabled="!metadataSearchSupported"
+          :disabled-reason="metadataSearchDisabledReason"
+          @search="handleMetadataSearch"
+        />
+        <NButton
+          aria-label="重置"
+          title="重置"
+          :disabled="contentLoading"
+          @click="resetDiscoveryFilters"
+        >
+          <template #icon>
+            <IconifyIcon icon="lucide:rotate-ccw" class="size-4" />
+          </template>
+          <span>重置</span>
+        </NButton>
         <NButton
           aria-label="刷新"
           title="刷新"
-          :loading="loading"
-          @click="loadItems(true)"
+          :loading="contentLoading"
+          @click="retryCurrentContent"
         >
           <template #icon>
             <IconifyIcon icon="lucide:refresh-cw" class="size-4" />
@@ -861,194 +1249,251 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="filter-divider"></div>
-
-        <div class="filter-row filter-row--wrap">
-          <span class="filter-label">榜单</span>
-          <div class="filter-scroll feed-list" role="tablist">
-            <button
-              v-for="feed in visibleFeeds"
-              :key="feed.key"
-              type="button"
-              class="feed-tab"
-              :class="{ active: activeFeed === feed.key }"
-              :aria-pressed="activeFeed === feed.key"
-              @click="selectFeed(feed.key)"
-            >
-              {{ feed.title }}
-            </button>
-            <button
-              v-if="hiddenFeedCount > 0 || feedsExpanded"
-              type="button"
-              class="feed-toggle"
-              @click="feedsExpanded = !feedsExpanded"
-            >
-              <IconifyIcon
-                :icon="
-                  feedsExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'
-                "
-                class="feed-toggle-icon"
-              />
-              {{ feedsExpanded ? '收起' : '更多' }}
-            </button>
+        <div v-if="metadataSearchActive" class="filter-row filter-row--wrap">
+          <span class="filter-label">搜索</span>
+          <div class="metadata-search-context">
+            <span>
+              {{ activeSource?.name }} · “{{
+                metadataSearchKeyword
+              }}”的元数据结果
+            </span>
+            <NButton size="tiny" secondary @click="exitMetadataSearch()">
+              返回榜单
+            </NButton>
           </div>
         </div>
 
-        <div v-if="supportsSort" class="filter-row filter-row--facets">
-          <span class="filter-label">排序</span>
-          <NSelect
-            :value="selectedSort || null"
-            :options="sortOptions"
-            placeholder="默认排序"
-            size="small"
-            class="sort-select"
-            @update:value="selectSort"
-          />
-        </div>
-
-        <template v-if="supportsYear">
+        <template v-else>
           <div class="filter-divider"></div>
-          <div class="filter-row filter-row--facets">
-            <span class="filter-label">年份</span>
-            <div class="facet-group">
-              <div class="facet facet--years">
+
+          <div class="filter-row filter-row--wrap">
+            <span class="filter-label">榜单</span>
+            <div class="filter-scroll feed-list" role="tablist">
+              <button
+                v-for="feed in visibleFeeds"
+                :key="feed.key"
+                type="button"
+                class="feed-tab"
+                :class="{ active: activeFeed === feed.key }"
+                :aria-pressed="activeFeed === feed.key"
+                @click="selectFeed(feed.key)"
+              >
+                {{ feed.title }}
+              </button>
+              <button
+                v-if="hiddenFeedCount > 0 || feedsExpanded"
+                type="button"
+                class="feed-toggle"
+                @click="feedsExpanded = !feedsExpanded"
+              >
+                <IconifyIcon
+                  :icon="
+                    feedsExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'
+                  "
+                  class="feed-toggle-icon"
+                />
+                {{ feedsExpanded ? '收起' : '更多' }}
+              </button>
+            </div>
+            <div v-if="supportsSort" class="sort-control">
+              <NPopover
+                v-model:show="sortPopoverVisible"
+                trigger="click"
+                placement="bottom-end"
+              >
+                <template #trigger>
+                  <NButton
+                    circle
+                    quaternary
+                    size="small"
+                    class="sort-trigger"
+                    :class="{ active: selectedSort }"
+                    :title="sortButtonTitle"
+                    aria-label="排序"
+                  >
+                    <template #icon>
+                      <IconifyIcon icon="lucide:list-filter" class="size-4" />
+                    </template>
+                  </NButton>
+                </template>
+                <div
+                  class="sort-option-list"
+                  role="listbox"
+                  aria-label="排序选项"
+                >
+                  <button
+                    v-for="option in availableSortOptions"
+                    :key="option.value || 'default'"
+                    type="button"
+                    class="sort-option"
+                    :class="{
+                      active:
+                        selectedSort === option.value ||
+                        (!selectedSort && !option.value),
+                    }"
+                    role="option"
+                    :aria-selected="selectedSort === option.value"
+                    @click="chooseSort(option.value)"
+                  >
+                    <span>{{ option.label }}</span>
+                    <IconifyIcon
+                      v-if="
+                        selectedSort === option.value ||
+                        (!selectedSort && !option.value)
+                      "
+                      icon="lucide:check"
+                      class="sort-option-check"
+                    />
+                  </button>
+                </div>
+              </NPopover>
+            </div>
+          </div>
+
+          <template v-if="supportsYear">
+            <div class="filter-divider"></div>
+            <div class="filter-row filter-row--facets">
+              <span class="filter-label">年份</span>
+              <div class="facet-group">
+                <div class="facet facet--years">
+                  <div class="year-list">
+                    <button
+                      v-for="year in visibleYearOptions"
+                      :key="year.value || 'all'"
+                      type="button"
+                      class="year-tab"
+                      :class="{ active: selectedYear === year.value }"
+                      :aria-pressed="selectedYear === year.value"
+                      @click="selectYear(year.value)"
+                    >
+                      {{ year.label === '全部年份' ? '全部' : year.label }}
+                    </button>
+                    <button
+                      v-if="hiddenYearCount > 0 || yearsExpanded"
+                      type="button"
+                      class="feed-toggle"
+                      @click="yearsExpanded = !yearsExpanded"
+                    >
+                      <IconifyIcon
+                        :icon="
+                          yearsExpanded
+                            ? 'lucide:chevron-up'
+                            : 'lucide:chevron-down'
+                        "
+                        class="feed-toggle-icon"
+                      />
+                      {{ yearsExpanded ? '收起' : '更多' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <template v-if="supportsSeason">
+            <div class="filter-divider"></div>
+            <div class="filter-row filter-row--facets">
+              <span class="filter-label">季度</span>
+              <div class="facet-group">
                 <div class="year-list">
                   <button
-                    v-for="year in visibleYearOptions"
-                    :key="year.value || 'all'"
+                    v-for="quarter in ['1', '2', '3', '4']"
+                    :key="quarter"
                     type="button"
                     class="year-tab"
-                    :class="{ active: selectedYear === year.value }"
-                    :aria-pressed="selectedYear === year.value"
-                    @click="selectYear(year.value)"
+                    :class="{ active: selectedSeasonQuarter === quarter }"
+                    :aria-pressed="selectedSeasonQuarter === quarter"
+                    @click="selectSeasonQuarter(quarter)"
                   >
-                    {{ year.label === '全部年份' ? '全部' : year.label }}
-                  </button>
-                  <button
-                    v-if="hiddenYearCount > 0 || yearsExpanded"
-                    type="button"
-                    class="feed-toggle"
-                    @click="yearsExpanded = !yearsExpanded"
-                  >
-                    <IconifyIcon
-                      :icon="
-                        yearsExpanded
-                          ? 'lucide:chevron-up'
-                          : 'lucide:chevron-down'
-                      "
-                      class="feed-toggle-icon"
-                    />
-                    {{ yearsExpanded ? '收起' : '更多' }}
+                    Q{{ quarter }}
                   </button>
                 </div>
               </div>
             </div>
-          </div>
-        </template>
+          </template>
 
-        <template v-if="supportsSeason">
-          <div class="filter-divider"></div>
-          <div class="filter-row filter-row--facets">
-            <span class="filter-label">季度</span>
-            <div class="facet-group">
-              <div class="year-list">
-                <button
-                  v-for="quarter in ['1', '2', '3', '4']"
-                  :key="quarter"
-                  type="button"
-                  class="year-tab"
-                  :class="{ active: selectedSeasonQuarter === quarter }"
-                  :aria-pressed="selectedSeasonQuarter === quarter"
-                  @click="selectSeasonQuarter(quarter)"
-                >
-                  Q{{ quarter }}
-                </button>
-              </div>
+          <div v-if="supportsWeekday" class="filter-row filter-row--wrap">
+            <span class="filter-label">放送日</span>
+            <div class="year-list">
+              <button
+                v-for="day in weekdayOptions"
+                :key="day.value || 'all'"
+                type="button"
+                class="year-tab"
+                :class="{ active: selectedWeekday === day.value }"
+                :aria-pressed="selectedWeekday === day.value"
+                @click="selectWeekday(day.value)"
+              >
+                {{ day.value ? day.label : '全部' }}
+              </button>
+            </div>
+          </div>
+          <div
+            v-if="supportsGenre && hasGenreOptions"
+            class="filter-row filter-row--wrap"
+          >
+            <span class="filter-label">题材</span>
+            <div class="year-list">
+              <button
+                type="button"
+                class="year-tab"
+                :class="{ active: selectedGenre === '' }"
+                :aria-pressed="selectedGenre === ''"
+                @click="selectGenre('')"
+              >
+                全部
+              </button>
+              <button
+                v-for="genre in genreOptions"
+                :key="genre.value"
+                type="button"
+                class="year-tab"
+                :class="{ active: selectedGenre === genre.value }"
+                :aria-pressed="selectedGenre === genre.value"
+                @click="selectGenre(genre.value)"
+              >
+                {{ genre.label }}
+              </button>
+            </div>
+          </div>
+          <div
+            v-if="supportsCountry && countryOptions.length > 0"
+            class="filter-row filter-row--wrap"
+          >
+            <span class="filter-label">国家/地区</span>
+            <div class="year-list">
+              <button
+                type="button"
+                class="year-tab"
+                :class="{ active: selectedCountry === '' }"
+                :aria-pressed="selectedCountry === ''"
+                @click="selectCountry('')"
+              >
+                全部
+              </button>
+              <button
+                v-for="country in countryOptions"
+                :key="country.value"
+                type="button"
+                class="year-tab"
+                :class="{ active: selectedCountry === country.value }"
+                :aria-pressed="selectedCountry === country.value"
+                @click="selectCountry(country.value)"
+              >
+                {{ country.label }}
+              </button>
             </div>
           </div>
         </template>
-
-        <div v-if="supportsWeekday" class="filter-row filter-row--wrap">
-          <span class="filter-label">放送日</span>
-          <div class="year-list">
-            <button
-              v-for="day in weekdayOptions"
-              :key="day.value || 'all'"
-              type="button"
-              class="year-tab"
-              :class="{ active: selectedWeekday === day.value }"
-              :aria-pressed="selectedWeekday === day.value"
-              @click="selectWeekday(day.value)"
-            >
-              {{ day.value ? day.label : '全部' }}
-            </button>
-          </div>
-        </div>
-        <div
-          v-if="supportsGenre && hasGenreOptions"
-          class="filter-row filter-row--wrap"
-        >
-          <span class="filter-label">题材</span>
-          <div class="year-list">
-            <button
-              type="button"
-              class="year-tab"
-              :class="{ active: selectedGenre === '' }"
-              :aria-pressed="selectedGenre === ''"
-              @click="selectGenre('')"
-            >
-              全部
-            </button>
-            <button
-              v-for="genre in genreOptions"
-              :key="genre.value"
-              type="button"
-              class="year-tab"
-              :class="{ active: selectedGenre === genre.value }"
-              :aria-pressed="selectedGenre === genre.value"
-              @click="selectGenre(genre.value)"
-            >
-              {{ genre.label }}
-            </button>
-          </div>
-        </div>
-        <div
-          v-if="supportsCountry && countryOptions.length > 0"
-          class="filter-row filter-row--wrap"
-        >
-          <span class="filter-label">国家/地区</span>
-          <div class="year-list">
-            <button
-              type="button"
-              class="year-tab"
-              :class="{ active: selectedCountry === '' }"
-              :aria-pressed="selectedCountry === ''"
-              @click="selectCountry('')"
-            >
-              全部
-            </button>
-            <button
-              v-for="country in countryOptions"
-              :key="country.value"
-              type="button"
-              class="year-tab"
-              :class="{ active: selectedCountry === country.value }"
-              :aria-pressed="selectedCountry === country.value"
-              @click="selectCountry(country.value)"
-            >
-              {{ country.label }}
-            </button>
-          </div>
-        </div>
       </section>
 
-      <NSpin :show="loading">
+      <NSpin :show="contentLoading">
         <div
-          v-if="items.length > 0"
+          v-if="visibleItems.length > 0"
           class="grid grid-cols-2 items-stretch gap-4 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"
         >
           <MediaCard
-            v-for="item in items"
+            v-for="item in visibleItems"
             :key="`${item.provider}:${item.ref.external_id}`"
             :id="itemId(item)"
             :tmdb-id="itemTmdbId(item)"
@@ -1061,6 +1506,7 @@ onUnmounted(() => {
             :genres="item.tags?.slice(0, 4)"
             :anchor-provider="item.anchor_ref?.provider"
             :anchor-external-id="item.anchor_ref?.external_id"
+            :content-category="item.extra?.['adult.category']"
             :content-profile="item.content_profile"
             :metadata-ref="itemMetadataRef(item)"
             :detail-link="itemDetailLink(item)"
@@ -1071,71 +1517,77 @@ onUnmounted(() => {
           />
         </div>
         <EmptyState
-          v-else-if="!loading && loadError"
-          title="加载失败"
-          :subtitle="loadError.message"
+          v-else-if="!contentLoading && activeContentError"
+          :title="metadataSearchActive ? '搜索失败' : '加载失败'"
+          :subtitle="activeContentError.message"
         >
           <template #action>
             <NButton
-              v-if="loadError.retryable"
+              v-if="activeContentError.retryable"
               size="small"
               type="primary"
-              @click="retryLoad"
+              @click="retryCurrentContent"
             >
               重试
             </NButton>
           </template>
         </EmptyState>
         <EmptyState
-          v-else-if="!loading"
-          title="没有找到内容"
-          subtitle="切换来源、榜单或筛选条件后再试"
+          v-else-if="!contentLoading"
+          :title="metadataSearchActive ? '未找到相关元数据' : '没有找到内容'"
+          :subtitle="
+            metadataSearchActive
+              ? '请调整关键词或切换元数据来源后重试'
+              : '切换来源、榜单或筛选条件后再试'
+          "
         />
       </NSpin>
 
-      <div
-        v-if="hasMore || loadingMore"
-        ref="sentinelRef"
-        class="flex flex-col items-center justify-center gap-2 mt-6 min-h-12"
-      >
-        <template v-if="loadingMore">
-          <IconifyIcon
-            icon="lucide:loader-circle"
-            class="size-6 animate-spin text-primary"
-          />
-          <span class="text-xs text-muted-foreground">加载中...</span>
-        </template>
-        <button
-          v-else
-          type="button"
-          class="text-xs text-muted-foreground hover:text-foreground"
-          @click="loadMore"
+      <template v-if="!metadataSearchActive">
+        <div
+          v-if="hasMore || loadingMore"
+          ref="sentinelRef"
+          class="flex flex-col items-center justify-center gap-2 mt-6 min-h-12"
         >
-          已加载 {{ items.length }} 条，继续滚动或点击加载更多
-        </button>
-      </div>
-      <div
-        v-else-if="loadError && items.length > 0"
-        class="flex flex-col items-center justify-center gap-2 mt-6"
-      >
-        <span class="text-sm text-muted-foreground">{{
-          loadError.message
-        }}</span>
-        <NButton
-          v-if="loadError.retryable"
-          size="small"
-          type="primary"
-          @click="retryLoad"
+          <template v-if="loadingMore">
+            <IconifyIcon
+              icon="lucide:loader-circle"
+              class="size-6 animate-spin text-primary"
+            />
+            <span class="text-xs text-muted-foreground">加载中...</span>
+          </template>
+          <button
+            v-else
+            type="button"
+            class="text-xs text-muted-foreground hover:text-foreground"
+            @click="loadMore"
+          >
+            已加载 {{ items.length }} 条，继续滚动或点击加载更多
+          </button>
+        </div>
+        <div
+          v-else-if="loadError && items.length > 0"
+          class="flex flex-col items-center justify-center gap-2 mt-6"
         >
-          重试
-        </NButton>
-      </div>
-      <div
-        v-else-if="items.length > 0"
-        class="text-center text-sm text-muted-foreground mt-6"
-      >
-        已加载全部
-      </div>
+          <span class="text-sm text-muted-foreground">{{
+            loadError.message
+          }}</span>
+          <NButton
+            v-if="loadError.retryable"
+            size="small"
+            type="primary"
+            @click="retryLoad"
+          >
+            重试
+          </NButton>
+        </div>
+        <div
+          v-else-if="items.length > 0"
+          class="text-center text-sm text-muted-foreground mt-6"
+        >
+          已加载全部
+        </div>
+      </template>
 
       <PluginSlot target="discovery.panels" />
     </NSpin>
@@ -1143,12 +1595,26 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* stylelint-disable no-duplicate-selectors */
 .discovery-filter {
   padding: 0 0.9rem;
   margin-bottom: 1rem;
   background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
+}
+
+html.theme-glass .discovery-filter.discovery-filter.discovery-filter {
+  background:
+    linear-gradient(135deg, hsl(var(--primary) / 5%), transparent 58%),
+    hsl(var(--glass-surface) / calc(var(--glass-card-opacity) * 0.52));
+  border-color: hsl(
+    var(--glass-card-border) / calc(var(--glass-card-border-opacity) * 0.7)
+  );
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 45%),
+    0 16px 36px -26px hsl(var(--glass-shadow-color) / 28%);
+  backdrop-filter: blur(20px) saturate(145%);
 }
 
 .filter-row {
@@ -1173,6 +1639,35 @@ onUnmounted(() => {
   letter-spacing: 0.08em;
 }
 
+.metadata-search-context {
+  display: flex;
+  flex: 1;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  font-size: 0.875rem;
+  color: hsl(var(--foreground));
+}
+
+.metadata-search-context > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .metadata-search-context {
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+
+  .metadata-search-context > span {
+    white-space: normal;
+  }
+}
+
 .filter-divider {
   height: 1px;
   margin: 0 -0.9rem;
@@ -1195,6 +1690,79 @@ onUnmounted(() => {
   flex: 1;
   align-items: center;
   min-width: 0;
+}
+
+.feed-list {
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.sort-control {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.sort-control .filter-label {
+  width: auto;
+}
+
+.sort-trigger {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.sort-trigger.active {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 10%);
+}
+
+.sort-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 12rem;
+  padding: 0.375rem;
+}
+
+.sort-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  font: inherit;
+  color: hsl(var(--foreground));
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 0.5rem;
+}
+
+.sort-option:hover {
+  background: hsl(var(--accent));
+}
+
+.sort-option:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 1px;
+}
+
+.sort-option.active {
+  font-weight: 600;
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 10%);
+}
+
+.sort-option-check {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
 }
 
 .source-tab {
@@ -1225,9 +1793,9 @@ onUnmounted(() => {
 
 .feed-list {
   flex: 1;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  overflow: visible;
+  overflow-x: auto;
 }
 
 .feed-tab {
@@ -1290,6 +1858,38 @@ onUnmounted(() => {
     color 0.15s ease,
     background-color 0.15s ease,
     border-color 0.15s ease;
+}
+
+html.theme-glass .discovery-filter .year-tab.year-tab {
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  border-color: hsl(var(--border) / 55%);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html.theme-glass .discovery-filter .year-tab.year-tab:hover {
+  background: hsl(var(--primary) / 8%);
+  border-color: hsl(var(--primary) / 24%);
+}
+
+html.theme-glass .discovery-filter .year-tab.year-tab.active {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 14%);
+  border-color: hsl(var(--primary) / 32%);
+}
+
+html.theme-glass .discovery-filter .feed-toggle.feed-toggle {
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html.theme-glass .discovery-filter .feed-toggle.feed-toggle:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--accent));
 }
 
 .year-tab:hover {
@@ -1386,16 +1986,24 @@ onUnmounted(() => {
     width: auto;
   }
 
-  .feed-list {
-    flex: none;
-    width: 100%;
+  .filter-row--wrap {
+    flex-flow: row nowrap;
+    align-items: center;
   }
-}
-</style>
 
-<style scoped>
-.sort-select {
-  width: 180px;
-  min-width: 180px;
+  .feed-list {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .sort-control {
+    width: auto;
+    margin-inline-start: auto;
+  }
+
+  .sort-option-list {
+    width: 10rem;
+  }
 }
 </style>

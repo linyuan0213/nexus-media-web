@@ -803,7 +803,7 @@ onMounted(fetchData);
 <style scoped>
 /* ========== Page Layout ========== */
 .remove-page {
-  padding: 1.5rem;
+  padding: 1rem;
 }
 
 /* ========== Section Bar ========== */
@@ -1096,7 +1096,7 @@ onMounted(fetchData);
 /* ========== Mobile ========== */
 @media (max-width: 768px) {
   .remove-page {
-    padding: 0.75rem;
+    padding: 1rem;
   }
 
   .task-list {

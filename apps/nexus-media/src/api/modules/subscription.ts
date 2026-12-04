@@ -113,6 +113,12 @@ export async function getSubscriptionCalendarWebcalUrlApi() {
 /** 获取订阅总数（全部内容画像） */
 export async function getSubscriptionCountApi() {
   return requestClient.post<{
+    completed_today?: {
+      anime: number;
+      movie: number;
+      total: number;
+      tv: number;
+    };
     movie: number;
     new_today: number;
     profiles?: Record<string, number>;
@@ -295,7 +301,7 @@ export async function deleteSubscriptionHistoryApi(rssid: number | string) {
   });
 }
 
-/** 清理订阅缓存 */
+/** 清空当前用户订阅历史（不重置全局 RSS 去重缓存） */
 export async function truncateSubscriptionHistoryApi() {
   return requestClient.post('/subscription/history/clear', {});
 }

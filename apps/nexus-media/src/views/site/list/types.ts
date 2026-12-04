@@ -23,6 +23,10 @@ export interface SiteForm {
   unread_msg_notify: boolean;
   chrome: boolean;
   browser_persistent: boolean;
+  fingerprint_source: 'fixed' | 'native' | 'user';
+  fingerprint_profile_id: string;
+  fingerprint_allow_simulated: boolean;
+  fingerprint_on_incompatible: 'fallback_native' | 'reject';
   proxy: boolean;
   subtitle: boolean;
   tag: boolean;
@@ -66,6 +70,10 @@ export interface SiteItem {
   parse?: boolean;
   unread_msg_notify?: boolean;
   chrome?: boolean;
+  fingerprint_source?: 'fixed' | 'native' | 'user';
+  fingerprint_profile_id?: string;
+  fingerprint_allow_simulated?: boolean;
+  fingerprint_on_incompatible?: 'fallback_native' | 'reject';
   proxy?: boolean;
   subtitle?: boolean;
   tag?: boolean;

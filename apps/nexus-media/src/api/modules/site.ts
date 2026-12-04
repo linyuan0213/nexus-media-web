@@ -25,6 +25,10 @@ export namespace SiteApi {
     parse?: boolean;
     unread_msg_notify?: boolean;
     chrome?: boolean;
+    fingerprint_source?: 'fixed' | 'native' | 'user';
+    fingerprint_profile_id?: string;
+    fingerprint_allow_simulated?: boolean;
+    fingerprint_on_incompatible?: 'fallback_native' | 'reject';
     proxy?: boolean;
     signin_status?: string;
     traffic?: string;
@@ -203,6 +207,10 @@ export async function saveSiteApi(data: Record<string, any>) {
     site_bearer_token: data.bearer_token,
     site_headers: data.headers,
     site_note: data.note,
+    fingerprint_source: data.fingerprint_source,
+    fingerprint_profile_id: data.fingerprint_profile_id,
+    fingerprint_allow_simulated: data.fingerprint_allow_simulated,
+    fingerprint_on_incompatible: data.fingerprint_on_incompatible,
     site_include: data.include,
     rss_enable: data.rss_enable,
     brush_enable: data.brush_enable,
@@ -372,7 +380,10 @@ export async function getVisibleSitesApi() {
   return requestClient.get<
     {
       name: string;
+      display_name?: string;
       source: string;
+      source_label?: string;
+      source_icon?: string;
       builtin: boolean;
       permissions: string[];
       value?: string;

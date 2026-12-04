@@ -52,6 +52,12 @@
   --tblr-box-shadow-card: 0 0.125rem 0.25rem rgb(0 0 0 / 7.5%);
 }
 
+/* 普通主题叶子菜单与父菜单共用侧栏底色，避免逐项出现实色块。 */
+html:not(.theme-glass) [data-layout-region='sidebar'] .vben-menu {
+  --menu-item-background-color: transparent;
+  --menu-submenu-background-color: transparent;
+}
+
 /* Tabler 风格卡片 */
 .tbl-card {
   background-color: var(--tblr-card-bg);
@@ -78,6 +84,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .grid-info-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 普通卡片网格 */

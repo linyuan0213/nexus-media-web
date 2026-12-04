@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { FormatChip, FormatVariable } from '#/types/rename';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
@@ -203,6 +203,7 @@ const chips = ref<FormatChip[]>(tokenize(props.modelValue || ''));
 const separator = ref(' - ');
 const editingId = ref<null | number>(null);
 const editingText = ref('');
+const builderRef = ref<HTMLElement | null>(null);
 
 const outputString = computed(() => serialize(chips.value));
 
@@ -295,10 +296,31 @@ function loadPreset(fmt: string) {
   pushChange();
 }
 
-function beginEdit(chip: FormatChip) {
+async function beginEdit(chip: FormatChip) {
   if (chip.type !== 'static') return;
   editingId.value = chip.id;
   editingText.value = chip.text ?? '';
+  await nextTick();
+  builderRef.value?.querySelector<HTMLInputElement>('.static-edit')?.focus();
+}
+
+function isTouchUi() {
+  return window.matchMedia('(hover: none)').matches || window.innerWidth <= 640;
+}
+
+function onStaticClick(chip: FormatChip) {
+  if (isTouchUi()) beginEdit(chip);
+}
+
+function moveChip(index: number, delta: number) {
+  const target = index + delta;
+  if (target < 0 || target >= chips.value.length) return;
+  const next = [...chips.value];
+  const [item] = next.splice(index, 1);
+  if (!item) return;
+  next.splice(target, 0, item);
+  chips.value = next;
+  pushChange();
 }
 
 function commitEdit() {
@@ -366,7 +388,7 @@ onMounted(() => refreshPreview());
 </script>
 
 <template>
-  <div class="rename-builder">
+  <div ref="builderRef" class="rename-builder">
     <!-- 预设 -->
     <div class="section">
       <div class="label">预设模板</div>
@@ -384,7 +406,11 @@ onMounted(() => refreshPreview());
 
     <!-- 变量池 -->
     <div class="section">
-      <div class="label">可用变量 <span class="hint">点击添加</span></div>
+      <div class="label">
+        可用变量
+        <span class="hint">点击添加</span>
+        <span class="hint hint-mobile">上下滑动查看更多</span>
+      </div>
       <div class="pool">
         <span
           v-for="v in variables"
@@ -413,7 +439,10 @@ onMounted(() => refreshPreview());
     <div class="section">
       <div class="row">
         <div class="label mb-0">构建格式</div>
-        <span class="hint">拖拽排序，悬停删除，双击固定文本可编辑</span>
+        <span class="hint hint-desktop"
+          >拖拽排序，悬停删除，双击固定文本可编辑</span
+        >
+        <span class="hint hint-mobile">点击固定文本编辑，用箭头调整顺序</span>
       </div>
       <div
         class="canvas"
@@ -448,13 +477,42 @@ onMounted(() => refreshPreview());
                 @blur="commitEdit"
                 @keydown.enter.prevent="commitEdit"
               />
-              <span v-else class="static-text" @dblclick="beginEdit(chip)">{{
-                chip.text
-              }}</span>
+              <span
+                v-else
+                class="static-text"
+                @click="onStaticClick(chip)"
+                @dblclick="beginEdit(chip)"
+                >{{ chip.text }}</span
+              >
             </template>
-            <span class="del" @click.stop="removeChip(chip.id)">
-              <IconifyIcon icon="lucide:x" class="del-svg" />
+            <span class="chip-move">
+              <button
+                type="button"
+                class="move-btn"
+                :disabled="idx === 0"
+                aria-label="上移"
+                @click.stop="moveChip(idx, -1)"
+              >
+                <IconifyIcon icon="lucide:chevron-up" class="move-svg" />
+              </button>
+              <button
+                type="button"
+                class="move-btn"
+                :disabled="idx === chips.length - 1"
+                aria-label="下移"
+                @click.stop="moveChip(idx, 1)"
+              >
+                <IconifyIcon icon="lucide:chevron-down" class="move-svg" />
+              </button>
             </span>
+            <button
+              type="button"
+              class="del"
+              aria-label="移除片段"
+              @click.stop="removeChip(chip.id)"
+            >
+              <IconifyIcon icon="lucide:x" class="del-svg" />
+            </button>
           </div>
         </TransitionGroup>
       </div>
@@ -523,6 +581,10 @@ onMounted(() => refreshPreview());
   font-size: 12px;
   font-weight: 400;
   color: var(--builder-text-quaternary);
+}
+
+.hint-mobile {
+  display: none;
 }
 
 /* 预设 */
@@ -661,11 +723,51 @@ onMounted(() => refreshPreview());
   justify-content: center;
   width: 16px;
   height: 16px;
+  padding: 0;
   color: var(--builder-text-quaternary);
   cursor: pointer;
+  background: transparent;
+  border: 0;
   border-radius: 4px;
   opacity: 0;
   transition: opacity 0.15s ease;
+}
+
+.chip-move {
+  display: none;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+}
+
+.move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--builder-text-tertiary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--builder-border);
+  border-radius: 4px;
+}
+
+.move-btn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.move-svg {
+  width: 14px;
+  height: 14px;
+}
+
+.del:focus-visible,
+.move-btn:focus-visible {
+  outline: 2px solid var(--builder-accent);
+  outline-offset: 1px;
 }
 
 .del-svg {
@@ -742,6 +844,79 @@ onMounted(() => refreshPreview());
   border-color: var(--builder-accent);
   box-shadow: 0 0 0 2px
     color-mix(in srgb, var(--builder-accent) 20%, transparent);
+}
+
+@media (hover: none), (max-width: 640px) {
+  .hint-desktop {
+    display: none;
+  }
+
+  .hint-mobile {
+    display: inline;
+  }
+
+  .section.row .hint {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .preset-btn,
+  .tag {
+    min-height: 36px;
+  }
+
+  .pool {
+    max-height: 190px;
+    padding-right: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .canvas {
+    gap: 6px;
+    max-height: 42vh;
+    padding: 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .chip {
+    width: 100%;
+  }
+
+  .chip-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .static-edit {
+    width: 120px;
+  }
+
+  .chip-move {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  .del {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+  }
+
+  .del-svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .move-btn {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 /* 动画 */

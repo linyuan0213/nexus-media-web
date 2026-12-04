@@ -194,6 +194,7 @@ onMounted(() => {
           <NInput
             v-model:value="keyword"
             placeholder="搜索标题或外部 ID..."
+            size="small"
             class="blacklist-search"
             clearable
             @keyup.enter="handleSearch"
@@ -520,7 +521,6 @@ onMounted(() => {
   flex: 1 1 180px;
   min-width: 0;
   max-width: 280px;
-  height: 36px;
   background: hsl(var(--glass-surface) / 42%) !important;
   border-radius: 10px !important;
   backdrop-filter: blur(14px) saturate(125%);
@@ -537,29 +537,6 @@ onMounted(() => {
   gap: 0.5rem;
 }
 
-.blacklist-action-buttons :deep(.n-button) {
-  height: 36px;
-  padding-inline: 0.8rem;
-  font-size: 0.8rem;
-  border-radius: 10px;
-}
-
-.blacklist-action-buttons :deep(.blacklist-refresh) {
-  color: hsl(var(--foreground) / 82%);
-  background: transparent !important;
-  border: 1px solid hsl(var(--glass-card-border) / 42%) !important;
-}
-
-.blacklist-action-buttons :deep(.blacklist-refresh:hover) {
-  color: hsl(var(--foreground));
-  background: hsl(var(--primary) / 8%) !important;
-  border-color: hsl(var(--primary) / 28%) !important;
-}
-
-.blacklist-action-buttons :deep(.blacklist-clear) {
-  border-radius: 10px;
-}
-
 @media (max-width: 640px) {
   .blacklist-actions {
     gap: 0.375rem;
@@ -572,16 +549,6 @@ onMounted(() => {
 
   .blacklist-action-buttons {
     gap: 0.375rem;
-  }
-
-  .blacklist-action-buttons :deep(.n-button) {
-    padding-inline: 0.55rem;
-    font-size: 0.75rem;
-  }
-
-  .blacklist-action-buttons :deep(.blacklist-clear) {
-    width: 2.25rem;
-    padding-inline: 0;
   }
 }
 </style>

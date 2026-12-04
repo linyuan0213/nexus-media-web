@@ -429,7 +429,7 @@ export async function autoRemoveTorrentsApi(tid: number | string) {
   return requestClient.post('/download/torrent-remove-tasks/run', { tid });
 }
 
-/** 清理转移缓存 */
+/** 清空转移去重黑名单（不会删除 SYNC_HISTORY） */
 export async function clearTransferBlacklistApi() {
   return requestClient.post('/download/tools/blacklist/clear', {});
 }

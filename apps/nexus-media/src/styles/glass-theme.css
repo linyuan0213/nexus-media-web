@@ -1,3 +1,4 @@
+/* stylelint-disable no-duplicate-selectors, selector-class-pattern */
 html.theme-glass {
   --glass-surface: 0 0% 100%;
   --glass-card-opacity: 0.46;
@@ -19,6 +20,10 @@ html.theme-glass {
   --glass-env-teal: 34%;
   --glass-env-amber: 26%;
   --glass-env-pink: 18%;
+  --glass-image-hue: 205;
+  --glass-image-saturation: 42%;
+  --glass-image-lightness: 54%;
+  --glass-image-tint-opacity: 0.12;
   --glass-radius: calc(var(--radius) + 6px);
   --glass-panel-opacity: 0.62;
   --glass-data-row-opacity: 0.62;
@@ -26,8 +31,11 @@ html.theme-glass {
   --glass-data-header-tint: var(--accent);
   --glass-control-surface: 215 24% 92%;
   --glass-control-opacity: 0.78;
+  --glass-subscription-opacity: 0.9;
+  --glass-subscription-blur: 26px;
+  --glass-subscription-saturate: 160%;
   --data-surface: var(--card);
-  --data-opacity: 0.97;
+  --data-opacity: 0.22;
 }
 
 html.dark.theme-glass {
@@ -50,11 +58,15 @@ html.dark.theme-glass {
   --glass-env-teal: 24%;
   --glass-env-amber: 18%;
   --glass-env-pink: 14%;
+  --glass-image-tint-opacity: 0.1;
   --glass-panel-opacity: 0.68;
   --glass-data-row-opacity: 0.6;
   --glass-data-tint: var(--card);
   --glass-data-header-tint: var(--accent);
-  --data-opacity: 0.98;
+  --glass-subscription-opacity: 0.92;
+  --glass-subscription-blur: 28px;
+  --glass-subscription-saturate: 135%;
+  --data-opacity: 0.22;
 }
 
 html.theme-glass body {
@@ -102,6 +114,14 @@ html.theme-glass
   ):not([data-slot='textarea']) {
   background:
     radial-gradient(
+      circle at 0% 100%,
+      hsl(
+        var(--glass-image-hue) var(--glass-image-saturation)
+          var(--glass-image-lightness) / var(--glass-image-tint-opacity)
+      ),
+      transparent 52%
+    ),
+    radial-gradient(
       circle at 100% 0%,
       hsl(var(--primary) / 10%),
       transparent 34%
@@ -120,6 +140,15 @@ html.theme-glass
 
 html.theme-glass [data-layout-region='scroll'] {
   background:
+    radial-gradient(
+      980px 660px at 50% -10%,
+      hsl(
+        var(--glass-image-hue) var(--glass-image-saturation)
+          var(--glass-image-lightness) /
+          calc(var(--glass-image-tint-opacity) + 0.05)
+      ),
+      transparent 72%
+    ),
     radial-gradient(
       780px 520px at 2% 0%,
       color-mix(in srgb, var(--tblr-teal) var(--glass-env-teal), transparent),
@@ -228,6 +257,45 @@ html.theme-glass [data-layout-region='header'] .tab-item {
 html.theme-glass [data-layout-region='header'] .tab-item.is-active {
   background: hsl(var(--primary) / 12%);
   box-shadow: inset 0 -2px 0 hsl(var(--primary) / 72%);
+}
+
+/* 深色 Chrome 标签沿用浅色主色选中层，不再退化为实心 accent */
+html.dark.theme-glass
+  .tabs-chrome__item.is-active
+  .tabs-chrome__background-content {
+  background: hsl(var(--primary) / 15%);
+}
+
+html.dark.theme-glass
+  .tabs-chrome__item.is-active
+  :is(.tabs-chrome__background-before, .tabs-chrome__background-after) {
+  fill: hsl(var(--primary) / 15%);
+}
+
+html.dark.theme-glass
+  .tabs-chrome__item.is-active
+  :is(.tabs-chrome__item-main, .tabs-chrome__close) {
+  color: hsl(var(--primary));
+}
+
+@media (min-width: 768px) {
+  html.theme-glass [data-layout-region='header'] .md\:bg-accent {
+    background: hsl(
+      var(--glass-field-fill) / var(--glass-field-opacity)
+    ) !important;
+    border: 1px solid
+      hsl(var(--glass-field-border) / var(--glass-field-border-opacity));
+    box-shadow: inset 0 1px 0
+      hsl(var(--glass-field-highlight) / var(--glass-field-highlight-opacity));
+    backdrop-filter: blur(var(--glass-field-blur));
+  }
+
+  html.theme-glass [data-layout-region='header'] .md\:bg-accent:hover {
+    background: hsl(
+      var(--glass-field-fill) / var(--glass-field-hover-opacity)
+    ) !important;
+    border-color: hsl(var(--primary) / 30%);
+  }
 }
 
 html.theme-glass .glass-theme-toggle.is-active {
@@ -361,10 +429,16 @@ html.theme-glass
     .n-card
   ):not(.n-data-table) {
   background:
+    linear-gradient(
+      135deg,
+      hsl(var(--primary) / 7%),
+      hsl(var(--primary) / 3%) 48%,
+      transparent 82%
+    ),
     radial-gradient(
       circle at 100% 0%,
-      hsl(var(--primary) / 7%),
-      transparent 34%
+      hsl(var(--primary) / 11%),
+      transparent 36%
     ),
     linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
     hsl(var(--glass-surface) / var(--glass-card-opacity));
@@ -409,7 +483,9 @@ html.theme-glass .media-card-overlay {
 
 /* 识别详情：文字密集页使用更实的磨砂面板，背景只做氛围 */
 html.theme-glass .history-detail {
-  background: hsl(var(--glass-surface) / 78%) !important;
+  background:
+    linear-gradient(135deg, hsl(var(--primary) / 6%), transparent 70%),
+    hsl(var(--glass-surface) / 78%) !important;
   border: 0 !important;
   box-shadow: none !important;
   backdrop-filter: blur(24px) saturate(130%);
@@ -514,6 +590,47 @@ html.theme-glass .result-card .result-right,
 html.theme-glass .n-spin-container,
 html.theme-glass .n-spin-content {
   background-color: transparent;
+}
+
+/* 媒体库路径与数量标记沿用分类卡片的玻璃层 */
+html.theme-glass .n-card .path-row {
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 8%), transparent 60%),
+    hsl(var(--glass-surface) / calc(var(--glass-card-opacity) * 0.36)) !important;
+  border: 1px solid
+    hsl(var(--glass-card-border) / var(--glass-card-border-opacity)) !important;
+  border-radius: var(--glass-radius) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 18%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+html.theme-glass .n-card .path-row:hover {
+  background:
+    linear-gradient(135deg, hsl(var(--primary) / 10%), transparent 64%),
+    hsl(var(--glass-surface) / calc(var(--glass-card-opacity) * 0.52)) !important;
+  border-color: hsl(var(--primary) / 32%) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 28%);
+}
+
+html.theme-glass .n-card .count-badge {
+  color: hsl(var(--foreground) / 72%);
+  background: hsl(
+    var(--glass-surface) / calc(var(--glass-card-opacity) * 0.36)
+  ) !important;
+  border: 1px solid
+    hsl(var(--glass-card-border) / var(--glass-card-border-opacity));
+}
+
+/* 空状态容器与标准玻璃卡保持一致 */
+html.theme-glass :is(.service-empty, .user-empty-state, .apikey-empty-state) {
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
+    hsl(var(--glass-surface) / var(--glass-card-opacity)) !important;
+  border: 1px solid
+    hsl(var(--glass-card-border) / var(--glass-card-border-opacity)) !important;
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 28%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
 html.theme-glass .mediaserver-page,
@@ -673,6 +790,37 @@ html.theme-glass
       hsl(var(--glass-shadow-color) / var(--glass-shadow-hover-opacity));
 }
 
+/* 卡片自身的 backdrop-filter 会创建 backdrop root，子面板的模糊只能采样卡片局部，
+   导致详情面板退化为半透明叠加（复杂海报背景下文字发虚）。悬停展开时关闭父级模糊，
+   让详情面板直接采样页面背景。 */
+@media (hover: hover) {
+  html.theme-glass body :is(.shc, .sgc):hover {
+    backdrop-filter: none;
+  }
+}
+
+/* 订阅悬浮详情：桌面面板、移动弹层、聚合卡片共用同一套玻璃标准。
+   双 :is 用于明确抬高优先级，压过上方通用 popup 规则，避免加载顺序导致回退。 */
+html.theme-glass
+  body
+  :is(.shc-info, .shc-info--popup, .sgc-panel, .sgc-panel--popup):is(
+    .shc-info,
+    .shc-info--popup,
+    .sgc-panel,
+    .sgc-panel--popup
+  ) {
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 50%),
+    hsl(var(--glass-surface) / var(--glass-subscription-opacity));
+  border: 1px solid hsl(var(--glass-border-color) / var(--glass-border-opacity));
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 34%),
+    0 22px 56px -24px
+      hsl(var(--glass-shadow-color) / var(--glass-shadow-hover-opacity));
+  backdrop-filter: blur(var(--glass-subscription-blur))
+    saturate(var(--glass-subscription-saturate));
+}
+
 html.theme-glass
   :is(
     .shc-info,
@@ -720,8 +868,7 @@ html.theme-glass [data-slot='tooltip-content'] svg {
   stroke: hsl(var(--glass-border-color) / var(--glass-border-opacity));
 }
 
-html.theme-glass
-  :is(.n-data-table, .n-data-table-th, .n-data-table-td, .vxe-table, table) {
+html.theme-glass :is(.n-data-table, .vxe-table, table) {
   background-color: hsl(var(--data-surface) / var(--data-opacity));
 }
 
@@ -768,12 +915,37 @@ html.theme-glass
 }
 
 html.theme-glass .n-data-table {
-  --n-th-color: hsl(var(--data-surface) / var(--data-opacity));
-  --n-td-color: hsl(var(--data-surface) / var(--data-opacity));
-  --n-th-color-hover: hsl(var(--muted) / 96%);
-  --n-td-color-hover: hsl(var(--muted) / 96%);
+  --n-th-color: hsl(var(--muted) / 25%);
+  --n-th-color-modal: hsl(var(--muted) / 25%);
+  --n-td-color: transparent;
+  --n-td-color-modal: transparent;
+  --n-th-color-hover: hsl(var(--muted) / 35%);
+  --n-th-color-hover-modal: hsl(var(--muted) / 35%);
+  --n-td-color-hover: hsl(var(--accent) / 40%);
+  --n-td-color-hover-modal: hsl(var(--accent) / 40%);
+  --n-td-color-striped: hsl(var(--muted) / 12%);
+  --n-td-color-striped-modal: hsl(var(--muted) / 12%);
 
-  border-color: hsl(var(--border) / 86%);
+  border-color: hsl(var(--border) / 45%);
+}
+
+html.theme-glass
+  .n-data-table
+  :is(
+    .n-data-table-wrapper,
+    .n-data-table-base-table,
+    .n-data-table-base-table-header,
+    .n-data-table-base-table-body,
+    .n-data-table-table,
+    .n-data-table-thead,
+    .n-data-table-tbody,
+    .n-data-table-tr
+  ) {
+  background-color: transparent !important;
+}
+
+html.theme-glass .n-data-table :is(.n-data-table-th, .n-data-table-td) {
+  border-color: hsl(var(--border) / 45%) !important;
 }
 
 html.theme-glass
@@ -1039,11 +1211,53 @@ html.theme-glass
     --glass-panel-opacity: 0.84;
     --glass-data-row-opacity: 0.94;
     --glass-control-opacity: 0.84;
+    --glass-subscription-opacity: 0.94;
+    --glass-subscription-blur: 16px;
+    --glass-subscription-saturate: 130%;
   }
 
   html.theme-glass body,
   html.theme-glass [data-layout-region='scroll'] {
     background-attachment: scroll;
+  }
+
+  html.theme-glass .n-button,
+  html.theme-glass
+    :is(
+      .year-tab,
+      .feed-tab,
+      .feed-toggle,
+      .source-tab,
+      .subscription-tab,
+      .cb-select,
+      .cb-input,
+      .rename-builder .preset-btn,
+      .rename-builder .move-btn,
+      .rename-builder .tag,
+      .rename-builder .chip
+    ) {
+    min-height: 32px;
+  }
+
+  html.theme-glass .glass-theme-toggle,
+  html.theme-glass .rename-builder .move-btn {
+    min-width: 32px;
+  }
+
+  html.theme-glass .tabs-chrome__close,
+  html.theme-glass .rename-builder .del {
+    position: relative;
+  }
+
+  html.theme-glass .tabs-chrome__close::before,
+  html.theme-glass .rename-builder .del::before {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 32px;
+    height: 32px;
+    content: '';
+    transform: translate(-50%, -50%);
   }
 }
 
@@ -1243,6 +1457,13 @@ html.theme-glass
       [style*='background-color: hsl(var(--card))']
     ) {
     background: hsl(var(--card)) !important;
+  }
+
+  html.theme-glass
+    body
+    :is(.shc-info, .shc-info--popup, .sgc-panel, .sgc-panel--popup) {
+    background: hsl(var(--card)) !important;
+    backdrop-filter: none !important;
   }
 }
 
@@ -1554,105 +1775,81 @@ html.theme-glass .about-card .n-descriptions-table td {
   border-color: hsl(var(--glass-card-border) / 24%) !important;
 }
 
-html.theme-glass .table-card {
-  background:
-    linear-gradient(135deg, hsl(var(--glass-highlight) / 20%), transparent 44%),
-    hsl(var(--glass-data-tint) / var(--glass-panel-opacity)) !important;
-  border-color: hsl(var(--glass-card-border) / 52%) !important;
-  box-shadow:
-    inset 0 1px 0 hsl(var(--glass-highlight) / 72%),
-    0 18px 42px -24px hsl(var(--primary) / 26%);
-}
-
 html.theme-glass .table-card .n-data-table {
-  --n-th-color: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  --n-th-color-hover: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  --n-td-color: hsl(
-    var(--glass-data-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  --n-td-color-hover: hsl(var(--primary) / 14%) !important;
-  --n-td-color-striped: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  --n-merged-th-color: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  --n-merged-td-color: hsl(
-    var(--glass-data-tint) / var(--glass-data-row-opacity)
-  ) !important;
+  --n-th-color: hsl(var(--muted) / 25%) !important;
+  --n-th-color-hover: hsl(var(--muted) / 35%) !important;
+  --n-td-color: transparent !important;
+  --n-td-color-hover: hsl(var(--accent) / 40%) !important;
+  --n-td-color-striped: hsl(var(--muted) / 12%) !important;
+  --n-merged-th-color: hsl(var(--muted) / 25%) !important;
+  --n-merged-td-color: transparent !important;
 
   color: hsl(var(--foreground));
   background: transparent !important;
 }
 
 html.theme-glass .table-card .n-data-table-th {
-  color: hsl(var(--foreground));
-  background: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  border-color: hsl(var(--glass-card-border) / 42%) !important;
-  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 36%);
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--muted) / 25%) !important;
+  border-color: hsl(var(--border) / 45%) !important;
+  box-shadow: none;
 }
 
 html.theme-glass .table-card .n-data-table-td {
   color: hsl(var(--foreground));
-  background: hsl(
-    var(--glass-data-tint) / var(--glass-data-row-opacity)
-  ) !important;
-  border-color: hsl(var(--glass-card-border) / 30%) !important;
+  background: transparent !important;
+  border-color: hsl(var(--border) / 45%) !important;
+}
+
+html.theme-glass
+  .table-card
+  :is(
+    .n-data-table,
+    .n-data-table-base-table,
+    .n-data-table-table,
+    .n-data-table-thead,
+    .n-data-table-tbody,
+    .n-data-table-tr,
+    .n-data-table-td
+  ) {
+  background-color: transparent !important;
 }
 
 html.theme-glass .table-card .n-data-table-tr:nth-child(even) .n-data-table-td {
-  background: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  ) !important;
+  background: hsl(var(--muted) / 12%) !important;
 }
 
 html.theme-glass .table-card .n-data-table-tr:hover .n-data-table-td {
   color: hsl(var(--foreground));
-  background: color-mix(
-    in srgb,
-    var(--tblr-primary) 16%,
-    hsl(var(--glass-data-tint) / var(--glass-data-row-opacity))
-  ) !important;
+  background: hsl(var(--accent) / 40%) !important;
 }
 
 html.theme-glass .job-table {
   background:
-    linear-gradient(135deg, hsl(var(--glass-highlight) / 18%), transparent 46%),
-    hsl(var(--glass-data-tint) / var(--glass-panel-opacity)) !important;
-  border-color: hsl(var(--glass-card-border) / 48%) !important;
-  box-shadow:
-    inset 0 1px 0 hsl(var(--glass-highlight) / 62%),
-    0 16px 38px -24px hsl(var(--primary) / 24%);
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
+    hsl(var(--glass-surface) / var(--glass-card-opacity)) !important;
+  border-color: hsl(
+    var(--glass-card-border) / var(--glass-card-border-opacity)
+  ) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 36%);
 }
 
 html.theme-glass .job-row {
   color: hsl(var(--foreground));
-  background-color: hsl(var(--glass-data-tint) / var(--glass-data-row-opacity));
-  border-color: hsl(var(--glass-card-border) / 34%);
+  background-color: transparent;
+  border-color: hsl(var(--border) / 45%);
 }
 
 html.theme-glass .job-head {
   color: hsl(var(--muted-foreground));
-  background-color: hsl(
-    var(--glass-data-header-tint) / var(--glass-data-row-opacity)
-  );
-  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 32%);
+  background-color: hsl(var(--muted) / 25%);
+  box-shadow: none;
 }
 
 html.theme-glass .job-row:not(.job-head):hover,
 html.theme-glass .job-row:not(.job-head):focus-within {
   color: hsl(var(--foreground));
-  background: color-mix(
-    in srgb,
-    var(--tblr-primary) 14%,
-    hsl(var(--glass-data-tint) / var(--glass-data-row-opacity))
-  );
+  background: hsl(var(--accent) / 40%);
 }
 
 @supports (backdrop-filter: blur(1px)) {
@@ -1739,23 +1936,30 @@ html.theme-glass .n-drawer-footer {
   backdrop-filter: none !important;
 }
 
-/* 设置导航：普通项保持透明，仅 active/hover 有表面 */
+/* 设置导航：选中与键盘焦点共用单层圆角边框 */
 html.theme-glass .settings-navigation .nav-item {
   color: hsl(var(--foreground) / 82%);
   background: transparent !important;
-  border-color: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: none !important;
 }
 
-html.theme-glass .settings-navigation .nav-item:hover,
-html.theme-glass .settings-navigation .nav-item:focus-visible {
+html.theme-glass .settings-navigation .nav-item:hover {
   color: hsl(var(--foreground));
-  background: hsl(var(--primary) / 7%) !important;
+  background: hsl(var(--primary) / 8%) !important;
 }
 
-html.theme-glass .settings-navigation .nav-item--active {
+html.theme-glass .settings-navigation .nav-item--active,
+html.theme-glass .settings-navigation .nav-item:focus-visible {
   color: hsl(var(--primary));
   background: hsl(var(--primary) / 15%) !important;
   border-color: hsl(var(--primary) / 30%) !important;
+}
+
+html.theme-glass .settings-navigation .nav-item:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 html.theme-glass:not(.dark)
@@ -1936,6 +2140,113 @@ html.theme-glass .n-modal .site-select-card {
 html.theme-glass .n-modal .site-select-card-on {
   background: hsl(var(--primary) / 10%) !important;
   border-color: hsl(var(--primary) / 34%) !important;
+}
+
+/* 使用记录弹窗：表格与卡片共用标准玻璃层 */
+html.theme-glass .usage-modal.n-card {
+  --n-color: transparent !important;
+  --n-color-embedded: transparent !important;
+
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
+    hsl(var(--glass-surface) / var(--glass-card-opacity)) !important;
+  border: 1px solid
+    hsl(var(--glass-card-border) / var(--glass-card-border-opacity)) !important;
+  border-radius: var(--glass-radius) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 52%),
+    0 18px 44px -24px
+      hsl(var(--glass-shadow-color) / var(--glass-shadow-opacity)) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)) !important;
+}
+
+html.theme-glass
+  .usage-modal
+  :is(.n-card-header, .n-card__content, .n-card__footer) {
+  background: transparent !important;
+  border-color: hsl(var(--border) / 45%) !important;
+}
+
+html.theme-glass .usage-modal .usage-table.n-data-table {
+  --n-th-color: hsl(var(--muted) / 25%) !important;
+  --n-th-color-modal: hsl(var(--muted) / 25%) !important;
+  --n-th-color-hover: hsl(var(--muted) / 35%) !important;
+  --n-th-color-hover-modal: hsl(var(--muted) / 35%) !important;
+  --n-td-color: transparent !important;
+  --n-td-color-modal: transparent !important;
+  --n-td-color-hover: hsl(var(--accent) / 40%) !important;
+  --n-td-color-hover-modal: hsl(var(--accent) / 40%) !important;
+  --n-td-color-striped: hsl(var(--muted) / 12%) !important;
+  --n-td-color-striped-modal: hsl(var(--muted) / 12%) !important;
+  --n-border-color: hsl(var(--border) / 45%) !important;
+  --n-border-color-modal: hsl(var(--border) / 45%) !important;
+
+  color: hsl(var(--foreground));
+  background: transparent !important;
+}
+
+html.theme-glass
+  .usage-modal
+  .usage-table
+  :is(
+    .n-data-table-wrapper,
+    .n-data-table-base-table,
+    .n-data-table-base-table-header,
+    .n-data-table-base-table-body,
+    .n-data-table-table,
+    .n-data-table-thead,
+    .n-data-table-tbody,
+    .n-data-table-tr
+  ) {
+  background-color: transparent !important;
+}
+
+html.theme-glass .usage-modal .usage-table .n-data-table-th {
+  color: hsl(var(--muted-foreground)) !important;
+  background: hsl(var(--muted) / 25%) !important;
+  border-color: hsl(var(--border) / 45%) !important;
+  box-shadow: none;
+}
+
+html.theme-glass .usage-modal .usage-table .n-data-table-td {
+  color: hsl(var(--foreground)) !important;
+  background: transparent !important;
+  border-color: hsl(var(--border) / 45%) !important;
+}
+
+html.theme-glass
+  .usage-modal
+  .usage-table
+  .n-data-table-tr:nth-child(even)
+  .n-data-table-td {
+  background: hsl(var(--muted) / 12%) !important;
+}
+
+html.theme-glass
+  .usage-modal
+  .usage-table
+  .n-data-table-tr:hover
+  .n-data-table-td {
+  background: hsl(var(--accent) / 40%) !important;
+}
+
+@media (max-width: 640px) {
+  html.theme-glass .usage-modal.n-card {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 32px);
+  }
+
+  html.theme-glass .usage-modal .n-card__content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html.theme-glass .usage-modal .usage-table {
+    max-height: none;
+  }
 }
 
 /* 系统日志：列表和表头接入玻璃，行内级别色保留 */
@@ -2315,6 +2626,70 @@ html.theme-glass [data-slot='tabs-trigger'][data-state='active'] {
   box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 24%);
 }
 
+/* 个人中心导航：去掉列表灰底与焦点环，只保留单层选中边框 */
+html.theme-glass .profile-tabs[data-slot='tabs-list'] {
+  height: auto;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: none !important;
+}
+
+html.theme-glass .profile-tabs .profile-tab-trigger {
+  color: hsl(var(--foreground) / 72%) !important;
+  outline: none !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: none !important;
+}
+
+html.theme-glass .profile-tabs .profile-tab-trigger:hover {
+  color: hsl(var(--foreground)) !important;
+  background: hsl(var(--primary) / 8%) !important;
+}
+
+html.theme-glass .profile-tabs .profile-tab-trigger[data-state='active'],
+html.theme-glass .profile-tabs .profile-tab-trigger:focus-visible {
+  color: hsl(var(--primary)) !important;
+  outline: none !important;
+  background: hsl(var(--primary) / 15%) !important;
+  border-color: hsl(var(--primary) / 30%) !important;
+  box-shadow: none !important;
+}
+
+/* 个人中心：与站点卡片共用玻璃层，长内容在卡片内滚动 */
+html.theme-glass .profile-content-card {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 16%), transparent 44%),
+    hsl(var(--glass-surface) / var(--glass-card-opacity)) !important;
+  border: 1px solid
+    hsl(var(--glass-card-border) / var(--glass-card-border-opacity)) !important;
+  border-radius: var(--glass-radius) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 52%),
+    0 18px 44px -24px
+      hsl(var(--glass-shadow-color) / var(--glass-shadow-opacity)) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)) !important;
+}
+
+/* 个人中心各设置页的实色分区统一为半透明玻璃卡 */
+html.theme-glass
+  .profile-content-card
+  :is(.security-section-header, .security-item, .totp-qr, .cb-section) {
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
+    hsl(var(--glass-surface) / var(--glass-card-opacity)) !important;
+  border: 1px solid
+    hsl(var(--glass-card-border) / var(--glass-card-border-opacity)) !important;
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 28%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
 html.theme-glass .profile-avatar-upload {
   background: hsl(var(--glass-control-surface) / 72%);
   border-color: hsl(var(--glass-card-border) / 52%);
@@ -2591,15 +2966,11 @@ html.theme-glass .lifecycle-drawer .drawer-footer {
   backdrop-filter: none !important;
 }
 
-/* 移动端订阅详情浮层 */
-html.theme-glass .sgc-panel--popup,
-html.theme-glass .shc-info--popup {
-  background: hsl(var(--glass-surface) / 88%) !important;
-  border: 1px solid hsl(var(--glass-card-border) / 34%) !important;
+/* 移动端订阅详情浮层背景由统一玻璃规则接管，此处仅保留阴影层级 */
+html.theme-glass .sgc-panel--popup {
   box-shadow:
     inset 0 1px 0 hsl(var(--glass-highlight) / 58%),
     0 28px 80px -42px hsl(var(--glass-shadow-color) / 50%) !important;
-  backdrop-filter: blur(24px) saturate(130%);
 }
 
 /* 流转记录移动端卡片：玻璃卡片，不使用表格行数据表面 */
@@ -2697,10 +3068,530 @@ html.theme-glass .discovery-filter .feed-toggle-group {
   backdrop-filter: blur(12px) saturate(120%);
 }
 
+html.theme-glass .lifecycle-toolbar,
+html.theme-glass .lifecycle-table-wrap {
+  background:
+    linear-gradient(135deg, hsl(var(--glass-highlight) / 12%), transparent 44%),
+    hsl(var(--glass-surface) / var(--glass-card-opacity)) !important;
+  border-color: hsl(
+    var(--glass-card-border) / var(--glass-card-border-opacity)
+  ) !important;
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 36%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+html.theme-glass
+  .lifecycle-table-wrap
+  :is(
+    .n-data-table,
+    .n-data-table-base-table,
+    .n-data-table-table,
+    .n-data-table-thead,
+    .n-data-table-tbody,
+    .n-data-table-tr,
+    .n-data-table-td
+  ) {
+  background-color: transparent !important;
+}
+
+html.theme-glass .lifecycle-table-wrap .n-data-table-th {
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--muted) / 25%) !important;
+  border-color: hsl(var(--border) / 45%) !important;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html.theme-glass .lifecycle-table-wrap .n-data-table-td {
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border) / 45%) !important;
+}
+
+html.theme-glass .lifecycle-table-wrap .n-data-table-tr:hover .n-data-table-td {
+  background: hsl(var(--accent) / 40%) !important;
+}
+
+html.theme-glass .lifecycle-footer {
+  background: hsl(var(--accent) / 50%) !important;
+  border-color: hsl(
+    var(--glass-card-border) / var(--glass-card-border-opacity)
+  ) !important;
+  border-top: 1px solid hsl(var(--border) / 45%) !important;
+  border-radius: 0 0 var(--glass-radius) var(--glass-radius);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+@media (max-width: 640px) {
+  html.theme-glass .lifecycle-footer {
+    border-radius: var(--glass-radius);
+  }
+}
+
+html.theme-glass [data-layout-region='footer'] {
+  background: hsl(var(--glass-surface) / var(--glass-shell-opacity)) !important;
+  border-top: 1px solid hsl(var(--glass-card-border) / 34%) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--glass-highlight) / 28%);
+  backdrop-filter: blur(16px) saturate(125%);
+}
+
 @media (prefers-reduced-transparency: reduce) {
   html.theme-glass :is(.chat-input-area, .batch-bar-mobile, .mobile-detail-bar),
   html.theme-glass .discovery-filter .feed-toggle-group {
     background: hsl(var(--card)) !important;
     backdrop-filter: none;
   }
+}
+
+/* 表单控件统一玻璃层：输入框、选择器、下拉面板共用半透明表面与细边框，
+   避免在玻璃卡片上出现突兀的实色灰块。 */
+html.theme-glass {
+  --glass-field-fill: 0 0% 100%;
+  --glass-field-opacity: 0.08;
+  --glass-field-border: 214 20% 24%;
+  --glass-field-border-opacity: 0.13;
+  --glass-field-highlight: 0 0% 100%;
+  --glass-field-highlight-opacity: 0.12;
+  --glass-field-popup-opacity: 0.6;
+  --glass-field-blur: 16px;
+  --glass-field-radius: calc(var(--radius) + 2px);
+}
+
+html.dark.theme-glass {
+  --glass-field-fill: 200 25% 92%;
+  --glass-field-opacity: 0.06;
+  --glass-field-border: 200 25% 92%;
+  --glass-field-border-opacity: 0.16;
+  --glass-field-highlight: 200 25% 92%;
+  --glass-field-highlight-opacity: 0.14;
+  --glass-field-popup-opacity: 0.7;
+  --glass-field-radius: calc(var(--radius) + 2px);
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(
+    .n-input,
+    .n-base-selection,
+    .n-input-number,
+    .n-date-editor,
+    .n-date-picker,
+    .n-time-picker,
+    .n-select,
+    .n-cascader,
+    .n-tree-select,
+    .n-auto-complete,
+    .n-dynamic-tags,
+    .n-input-tag,
+    .cb-select,
+    .cb-input,
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger']
+  ) {
+  --n-color: hsl(
+    var(--glass-field-fill) / var(--glass-field-opacity)
+  ) !important;
+  --n-color-focus: hsl(
+    var(--glass-field-fill) / var(--glass-field-opacity)
+  ) !important;
+  --n-color-disabled: hsl(var(--muted) / 52%) !important;
+  --n-border: 1px solid
+    hsl(var(--glass-field-border) / var(--glass-field-border-opacity)) !important;
+  --n-border-hover: 1px solid hsl(var(--primary) / 48%) !important;
+  --n-border-focus: 1px solid hsl(var(--primary) / 64%) !important;
+  --n-box-shadow-focus: 0 0 0 2px hsl(var(--primary) / 12%) !important;
+  --n-text-color: hsl(var(--foreground)) !important;
+  --n-placeholder-color: hsl(var(--foreground) / 54%) !important;
+  --n-icon-color: hsl(var(--foreground) / 58%) !important;
+  --n-icon-color-hover: hsl(var(--foreground) / 88%) !important;
+
+  background:
+    linear-gradient(
+      180deg,
+      hsl(var(--glass-field-highlight) / var(--glass-field-highlight-opacity)),
+      transparent 62%
+    ),
+    hsl(var(--glass-field-fill) / var(--glass-field-opacity)) !important;
+  border-color: hsl(
+    var(--glass-field-border) / var(--glass-field-border-opacity)
+  ) !important;
+  border-radius: var(--glass-field-radius) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-field-highlight) / 36%),
+    0 1px 2px hsl(var(--glass-shadow-color) / 8%) !important;
+  backdrop-filter: blur(var(--glass-field-blur)) saturate(128%) !important;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(.cb-select, .cb-input) {
+  height: 28px;
+  padding: 0 10px;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(
+    .n-input,
+    .n-base-selection,
+    .n-input-number,
+    .n-date-editor,
+    .n-select,
+    .n-cascader,
+    .n-tree-select,
+    .n-auto-complete,
+    .n-input-tag,
+    .cb-select,
+    .cb-input,
+    [data-slot='input'],
+    [data-slot='select-trigger']
+  ):is(:hover, :focus-within) {
+  background:
+    linear-gradient(
+      180deg,
+      hsl(var(--glass-field-highlight) / 48%),
+      transparent 64%
+    ),
+    hsl(var(--glass-field-fill) / calc(var(--glass-field-opacity) + 0.06)) !important;
+  border-color: hsl(var(--primary) / 42%) !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(.cb-select, .cb-input):focus-visible {
+  outline: none !important;
+  border-color: hsl(var(--primary) / 64%) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-field-highlight) / 36%),
+    0 0 0 2px hsl(var(--primary) / 12%) !important;
+}
+
+/* 重命名构建器沿用字段 token，原生输入、预览与芯片同步透明化 */
+html.theme-glass .rename-builder {
+  --builder-border: hsl(
+    var(--glass-field-border) / var(--glass-field-border-opacity)
+  );
+  --builder-surface: hsl(var(--glass-field-fill) / var(--glass-field-opacity));
+  --builder-surface-muted: hsl(
+    var(--glass-field-fill) / var(--glass-field-opacity)
+  );
+  --builder-surface-raised: hsl(
+    var(--glass-field-fill) / var(--glass-field-hover-opacity)
+  );
+}
+
+html.theme-glass .rename-builder :is(.sep-input, .edit-output):focus {
+  outline: none;
+  border-color: hsl(var(--primary) / 64%);
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 12%);
+}
+
+html.theme-glass
+  .rename-builder
+  :is(.sep-input, .edit-output, .preview-box, .chip, .tag) {
+  backdrop-filter: blur(var(--glass-field-blur));
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(
+    .n-input__input-el,
+    .n-base-selection-input,
+    .n-base-selection-label,
+    [data-slot='input'],
+    [data-slot='textarea']
+  ) {
+  background: transparent !important;
+  border-radius: inherit !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(
+    .n-base-selection__border,
+    .n-base-selection__state-border,
+    .n-input__border,
+    .n-input__state-border,
+    .n-base-selection-label
+  ) {
+  border-radius: var(--glass-field-radius) !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(
+    .n-base-select-menu,
+    .n-date-panel,
+    .n-time-picker-panel,
+    [data-slot='select-content'],
+    [data-slot='dropdown-menu-content']
+  ) {
+  background:
+    linear-gradient(
+      135deg,
+      hsl(var(--glass-field-highlight) / 16%),
+      transparent 48%
+    ),
+    hsl(var(--glass-surface) / var(--glass-field-popup-opacity)) !important;
+  border: 1px solid hsl(var(--glass-field-border) / 18%) !important;
+  border-radius: var(--glass-field-radius) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-field-highlight) / 28%),
+    0 18px 42px -26px
+      hsl(var(--glass-shadow-color) / var(--glass-shadow-opacity)) !important;
+  backdrop-filter: blur(var(--glass-popup-blur)) saturate(135%) !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(.n-base-select-menu, .n-date-panel, .n-time-picker-panel)
+  .n-base-select-option {
+  border-radius: 8px;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  :is(.n-base-select-menu, .n-date-panel, .n-time-picker-panel)
+  .n-base-select-option:hover {
+  background: hsl(var(--primary) / 10%) !important;
+}
+
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  :is(html.theme-glass:not(.dark), html.dark.theme-glass)
+    body
+    :is(
+      .n-input,
+      .n-base-selection,
+      .n-input-number,
+      .n-date-editor,
+      .n-select,
+      .n-cascader,
+      .n-tree-select,
+      .n-auto-complete,
+      .n-input-tag,
+      [data-slot='input'],
+      [data-slot='textarea'],
+      [data-slot='select-trigger'],
+      .n-base-select-menu,
+      .n-date-panel,
+      .n-time-picker-panel
+    ) {
+    background: hsl(var(--card) / 94%) !important;
+  }
+}
+
+/* 首页资源搜索是一个复合胶囊：内部输入框/来源选择器不应再套一层玻璃控件，
+   否则 hover/focus 时会在胶囊里出现深色圆角块。 */
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  :is(
+    .search-input,
+    .search-input.n-input,
+    .search-select,
+    .search-select .n-base-selection,
+    .search-select .n-base-selection-label,
+    .search-select .n-base-selection__border,
+    .search-select .n-base-selection__state-border,
+    .search-select .n-input,
+    .search-select .n-tag
+  ) {
+  --n-color: transparent !important;
+  --n-color-focus: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-border: none !important;
+  --n-border-hover: none !important;
+  --n-border-focus: none !important;
+  --n-box-shadow-focus: none !important;
+
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection__border,
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection__state-border {
+  display: none !important;
+}
+
+/* 复合搜索胶囊内的来源选择器仍需显示下拉箭头，但不要恢复整块边框/底色。 */
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-suffix {
+  display: flex !important;
+  visibility: visible !important;
+  flex: 0 0 18px !important;
+  align-items: center;
+  justify-content: center;
+  width: 18px !important;
+  height: 18px !important;
+  margin-left: 8px;
+  color: hsl(var(--foreground) / 72%) !important;
+  opacity: 1 !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-suffix__arrow {
+  width: 18px !important;
+  height: 18px !important;
+  color: inherit !important;
+  opacity: 1 !important;
+}
+
+/* 来源选择器的箭头固定在胶囊右侧，避免被居中的 label 覆盖。 */
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection {
+  position: relative !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection-label {
+  width: auto !important;
+  padding-right: 28px !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-suffix {
+  position: absolute !important;
+  top: 50% !important;
+  right: 8px !important;
+  z-index: 2 !important;
+  display: flex !important;
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+  color: hsl(var(--foreground) / 72%) !important;
+  transform: translateY(-50%) !important;
+}
+
+/* 来源文字与箭头作为一个整体居中，避免箭头被推到胶囊最右侧。 */
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection {
+  display: flex !important;
+  gap: 6px !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection-label {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  padding-right: 0 !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-suffix {
+  position: static !important;
+  flex: 0 0 18px !important;
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+  transform: none !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-suffix__arrow {
+  position: static !important;
+  inset: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+}
+
+/* 首页来源选择器的原生 suffix 定位不稳定，用胶囊内的自绘箭头替代。 */
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-suffix {
+  display: none !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection-label {
+  display: flex !important;
+  flex: 0 1 auto !important;
+  gap: 6px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  padding-right: 0 !important;
+}
+
+:is(html.theme-glass:not(.dark), html.dark.theme-glass)
+  body
+  .search-capsule
+  .search-select
+  .n-base-selection-label::after {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  content: '';
+  border-right: 1.5px solid hsl(var(--foreground) / 62%);
+  border-bottom: 1.5px solid hsl(var(--foreground) / 62%);
+  transform: translateY(-25%) rotate(45deg);
+}
+
+/* 排序弹层使用与 glass 卡片一致的半透明背景，避免默认白底。 */
+html.theme-glass .n-popover:has(.sort-option-list) {
+  overflow: hidden;
+  background: hsl(var(--glass-surface) / 68%);
+  border: 1px solid hsl(var(--glass-border-color) / var(--glass-border-opacity));
+  border-radius: var(--glass-radius);
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-highlight) / 28%),
+    0 22px 56px -24px
+      hsl(var(--glass-shadow-color) / var(--glass-shadow-hover-opacity));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+html.theme-glass .n-popover:has(.sort-option-list) .n-popover-arrow {
+  background: hsl(var(--glass-surface) / 68%);
+  border-color: hsl(var(--glass-border-color) / var(--glass-border-opacity));
 }

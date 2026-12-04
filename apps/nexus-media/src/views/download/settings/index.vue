@@ -128,6 +128,22 @@ function handleEdit(row: SettingItem) {
   editModalShow.value = true;
 }
 
+function handleClonePreset(row: SettingItem) {
+  editing.value = {
+    id: '',
+    name: `${row.name || '预设'} 副本`,
+    category: row.category || '',
+    tags: row.tags || '',
+    is_paused: row.is_paused || 0,
+    upload_limit: row.upload_limit,
+    download_limit: row.download_limit,
+    ratio_limit: row.ratio_limit,
+    seeding_time_limit: row.seeding_time_limit,
+    downloader: row.downloader || '',
+  };
+  editModalShow.value = true;
+}
+
 async function handleSave() {
   const d = editing.value;
   if (!d.name) {
@@ -187,7 +203,7 @@ onMounted(fetchData);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="下载设置" subtitle="管理下载预设参数">
       <template #actions>
         <NSpace>
@@ -388,6 +404,17 @@ onMounted(fetchData);
             class="card-action-bar flex items-center justify-end gap-2 px-5 py-3 border-t"
             style="border-color: hsl(var(--border))"
           >
+            <NTooltip v-if="Number(item.id) < 0">
+              <template #trigger>
+                <NButton size="small" text @click="handleClonePreset(item)">
+                  <template #icon>
+                    <IconifyIcon icon="lucide:copy" class="size-4" />
+                  </template>
+                  复制预设
+                </NButton>
+              </template>
+              内置默认预设不可直接修改，复制后可编辑
+            </NTooltip>
             <NTooltip v-if="Number(item.id) >= 0">
               <template #trigger>
                 <NButton size="small" text @click="handleEdit(item)">

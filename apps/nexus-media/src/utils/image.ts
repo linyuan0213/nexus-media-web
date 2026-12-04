@@ -4,6 +4,12 @@
  */
 const fallbackImage = '/static/img/no-image.png';
 
+/** 豆瓣图片常带 imageView2/h/120 缩略参数，强制换成高清高度。 */
+function upgradeDoubanImage(src: string): string {
+  if (!src.includes('doubanio.com') && !src.includes('douban.com')) return src;
+  return src.replace(/(\/h\/)\d+/gi, '$19999');
+}
+
 /**
  * 将图片 URL 转换为本地代理 URL
  * 1. 空值返回默认占位图
@@ -15,6 +21,14 @@ export function getImgUrl(src?: null | string): string {
   if (!src) return fallbackImage;
   if (src.startsWith('/img/crop?')) {
     return `${src}${src.includes('&v=') ? '' : '&v=4'}`;
+  }
+  if (src.startsWith('/img/douban/')) {
+    try {
+      const inner = decodeURIComponent(src.slice('/img/douban/'.length));
+      return `/img/douban/${encodeURIComponent(upgradeDoubanImage(inner))}`;
+    } catch {
+      return src;
+    }
   }
   // 旧版 nginx 会把 /img?url=... 301 到 127.0.0.1:8080，海报会空白。
   // 如果代理 URL 里是 TMDB 图片，直接改成最终 /img/tmdb/... 路由。
@@ -33,7 +47,7 @@ export function getImgUrl(src?: null | string): string {
   const tmdbMatch = src.match(/https?:\/\/image\.tmdb\.org\/t\/p\/(\w+)(\/.+)/);
   if (tmdbMatch) return `/img/tmdb/${tmdbMatch[1]}${tmdbMatch[2]}`;
   if (src.includes('doubanio.com') || src.includes('douban.com'))
-    return `/img/douban/${encodeURIComponent(src)}`;
+    return `/img/douban/${encodeURIComponent(upgradeDoubanImage(src))}`;
   if (src.includes('lain.bgm.tv')) return `/img/bgm/${encodeURIComponent(src)}`;
   return `/img/library/${encodeURIComponent(src)}`;
 }

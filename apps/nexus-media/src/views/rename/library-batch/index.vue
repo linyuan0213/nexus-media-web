@@ -231,7 +231,7 @@ onBeforeUnmount(stopPolling);
 
 <template>
   <div
-    class="library-rename-page p-5"
+    class="library-rename-page p-4"
     style="background: hsl(var(--background))"
   >
     <PageHeader

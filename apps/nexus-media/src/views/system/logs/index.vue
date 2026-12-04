@@ -505,7 +505,9 @@ onUnmounted(() => {
 
 <style scoped>
 .log-list {
-  max-height: 600px;
+  height: calc(100vh - 220px);
+  min-height: 420px;
+  max-height: none;
   overflow: auto;
   overflow-anchor: none;
   font-family: 'SF Mono', Menlo, Monaco, Consolas, monospace;
@@ -606,28 +608,54 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
+  .log-list {
+    height: calc(100dvh - 240px);
+    min-height: 320px;
+  }
+
   .log-header {
-    grid-template-columns: 110px 64px 90px 1fr;
-    gap: 4px;
-    padding: 6px 8px;
-    font-size: 12px;
+    display: none;
   }
 
   .log-row {
-    grid-template-columns: 110px 64px 90px 1fr;
-    gap: 4px;
-    padding: 4px 8px;
+    display: grid;
+    grid-template-areas:
+      'time level source'
+      'text text text';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    align-items: center;
+    min-width: 0;
+    padding: 8px 10px;
     font-size: 12px;
   }
 
-  .h-time,
   .r-time {
-    min-width: 110px;
+    grid-area: time;
+    min-width: 0;
+    padding-top: 0;
+    font-variant-numeric: tabular-nums;
   }
 
-  .h-source,
+  .r-level {
+    grid-area: level;
+    min-width: 0;
+    padding-top: 0;
+  }
+
   .r-source {
-    min-width: 90px;
+    grid-area: source;
+    min-width: 0;
+    padding-top: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .r-text {
+    grid-area: text;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 }
 </style>

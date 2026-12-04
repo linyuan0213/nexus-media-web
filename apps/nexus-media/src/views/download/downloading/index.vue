@@ -7,7 +7,6 @@ import { IconifyIcon } from '@vben/icons';
 
 import {
   NButton,
-  NDropdown,
   NForm,
   NFormItem,
   NInput,
@@ -17,7 +16,6 @@ import {
   NSpin,
   NTabPane,
   NTabs,
-  NTooltip,
   NUpload,
   useMessage,
 } from 'naive-ui';
@@ -31,13 +29,19 @@ import {
   getDownloadDirsApi,
   getDownloadSettingsApi,
   getDownloadTasksApi,
+  getSiteFaviconsApi,
   pauseTaskApi,
   resumeTaskApi,
 } from '#/api';
+import DownloadTaskCard from '#/components/download/DownloadTaskCard.vue';
 import EmptyState from '#/components/empty/EmptyState.vue';
-import MediaPoster from '#/components/media/MediaPoster.vue';
+import PageHeader from '#/components/page/PageHeader.vue';
 import { useDownloadEventStream } from '#/composables/useDownloadEventStream';
 import { useDownloadStore } from '#/store';
+import {
+  getDownloaderColor,
+  normalizeDownloadState,
+} from '#/utils/download-display';
 
 const downloadStore = useDownloadStore();
 const message = useMessage();
@@ -48,6 +52,7 @@ const deleteTargetId = ref('');
 const deleteWithFiles = ref(false);
 
 const torrents = ref<any[]>([]);
+const siteFavicons = ref<Record<string, string>>({});
 const totalCount = ref(0);
 const currentPage = ref(1);
 const pageSize = ref(50);
@@ -65,69 +70,6 @@ const addLoading = ref(false);
 const { start: startSSE, stop: stopSSE } = useDownloadEventStream(() =>
   fetchTasks(currentPage.value),
 );
-
-// 下载器颜色映射（基于 client_id）
-const DOWNLOADER_STYLES: Record<
-  string,
-  { bg: string; dot: string; text: string }
-> = {
-  qbittorrent: {
-    bg: 'rgba(59, 130, 246, 0.12)',
-    text: 'rgb(59, 130, 246)',
-    dot: 'rgb(59, 130, 246)',
-  },
-  transmission: {
-    bg: 'rgba(245, 158, 11, 0.12)',
-    text: 'rgb(245, 158, 11)',
-    dot: 'rgb(245, 158, 11)',
-  },
-  thunder: {
-    bg: 'rgba(239, 68, 68, 0.12)',
-    text: 'rgb(239, 68, 68)',
-    dot: 'rgb(239, 68, 68)',
-  },
-  aria2: {
-    bg: 'rgba(16, 185, 129, 0.12)',
-    text: 'rgb(16, 185, 129)',
-    dot: 'rgb(16, 185, 129)',
-  },
-};
-
-function getDownloaderStyle(clientId: string) {
-  return (
-    DOWNLOADER_STYLES[clientId] || {
-      bg: 'hsl(var(--muted))',
-      text: 'hsl(var(--muted-foreground))',
-      dot: 'hsl(var(--muted-foreground))',
-    }
-  );
-}
-
-function downloaderMetaStyle(torrent: any) {
-  const s = getDownloaderStyle(torrent.client_id);
-  return { backgroundColor: s.bg, color: s.text };
-}
-
-function tagBadgeStyle(tag: string) {
-  const c = getTagColor(tag);
-  return { backgroundColor: c + '20', color: c, borderColor: c + '40' };
-}
-
-function stateLabel(torrent: any): string {
-  if (torrent.state === 'Stopped' || torrent.state === 'pausedDL')
-    return '已暂停';
-  if (torrent.state === 'Downloading') return '下载中';
-  if (torrent.state === 'Seeding') return '做种中';
-  return torrent.state || '';
-}
-
-function stateClass(torrent: any): string {
-  if (torrent.state === 'Stopped' || torrent.state === 'pausedDL')
-    return 'state-paused';
-  if (torrent.state === 'Downloading') return 'state-downloading';
-  if (torrent.state === 'Seeding') return 'state-seeding';
-  return '';
-}
 
 const selectedIds = ref<Set<string>>(new Set());
 const allSelected = computed(() => {
@@ -198,33 +140,6 @@ async function handleConfirmBatchDelete() {
   } finally {
     batchLoading.value = false;
   }
-}
-
-const TAG_COLORS: string[] = [
-  'hsl(var(--primary))',
-  'hsl(var(--success))',
-  'hsl(var(--warning))',
-  'hsl(var(--destructive))',
-  '#8b5cf6',
-  '#06b6d4',
-  '#f59e0b',
-  '#ec4899',
-  '#14b8a6',
-  '#6366f1',
-  '#84cc16',
-  '#f97316',
-];
-
-const tagColorMap = ref<Record<string, string>>({});
-function getTagColor(tag: string): string {
-  if (!tagColorMap.value[tag]) {
-    const existing = Object.keys(tagColorMap.value).length;
-    tagColorMap.value = {
-      ...tagColorMap.value,
-      [tag]: TAG_COLORS[existing % TAG_COLORS.length] ?? 'hsl(var(--primary))',
-    };
-  }
-  return tagColorMap.value[tag] ?? TAG_COLORS[0] ?? 'hsl(var(--primary))';
 }
 
 // 按下载器筛选后的列表
@@ -413,7 +328,7 @@ async function handleAddDownload() {
 
 function getDropdownOptions(torrent: any) {
   const options: any[] = [];
-  if (torrent.state === 'Stopped') {
+  if (normalizeDownloadState(torrent.state) === 'paused') {
     options.push({
       label: '开始',
       key: 'start',
@@ -463,7 +378,17 @@ function startDownloadEventStream() {
   startSSE();
 }
 
+async function fetchSiteFavicons() {
+  try {
+    const res = (await getSiteFaviconsApi()) as any;
+    siteFavicons.value = res?.data || res || {};
+  } catch (error) {
+    console.error('Failed to load site favicons:', error);
+  }
+}
+
 onMounted(() => {
+  fetchSiteFavicons();
   fetchTasks(1);
   startAutoRefresh();
   startDownloadEventStream();
@@ -477,9 +402,8 @@ onUnmounted(() => {
 
 <template>
   <div class="p-4">
-    <div class="header-row">
-      <h1 class="page-title">正在下载</h1>
-      <div class="header-actions">
+    <PageHeader title="正在下载">
+      <template #actions>
         <div class="view-actions">
           <NButton
             text
@@ -516,8 +440,8 @@ onUnmounted(() => {
           </template>
           <span class="downloading-add-label">新增下载</span>
         </NButton>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <div class="toolbar-row">
       <div v-if="downloaderStats.length > 1" class="type-tab-group">
@@ -531,7 +455,7 @@ onUnmounted(() => {
           <span
             v-if="stat.clientId"
             class="tab-dot"
-            :style="{ backgroundColor: getDownloaderStyle(stat.clientId).dot }"
+            :style="{ backgroundColor: getDownloaderColor(stat.clientId) }"
           ></span>
           <span>{{ stat.name }}</span>
           <span class="tab-count">{{ stat.count }}</span>
@@ -591,256 +515,21 @@ onUnmounted(() => {
             全选
           </label>
         </div>
-        <!-- Grid View -->
-        <div v-if="viewMode === 'grid'" class="torrent-grid">
-          <div
+        <div :class="viewMode === 'grid' ? 'torrent-grid' : 'torrent-list'">
+          <DownloadTaskCard
             v-for="torrent in filteredTorrents"
             :key="torrent.id"
-            class="torrent-card"
-            :class="{ 'torrent-card-selected': selectedIds.has(torrent.id) }"
-          >
-            <div class="torrent-card-inner">
-              <div class="card-top-row">
-                <input
-                  type="checkbox"
-                  :checked="selectedIds.has(torrent.id)"
-                  class="torrent-checkbox"
-                  @click.stop
-                  @change="toggleSelect(torrent.id)"
-                />
-                <MediaPoster
-                  v-if="torrent.image"
-                  :src="torrent.image"
-                  :content-profile="torrent.content_profile"
-                  class="torrent-poster rounded"
-                  alt=""
-                />
-                <div
-                  v-else
-                  class="torrent-poster-placeholder flex items-center justify-center rounded"
-                >
-                  <IconifyIcon
-                    icon="lucide:film"
-                    class="size-8"
-                    style="color: hsl(var(--muted-foreground))"
-                  />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <NTooltip :show-arrow="false">
-                    <template #trigger>
-                      <h3 class="torrent-title truncate">
-                        {{ torrent.title || torrent.name }}
-                      </h3>
-                    </template>
-                    {{ torrent.title || torrent.name }}
-                  </NTooltip>
-                  <div class="card-meta-row">
-                    <span
-                      v-if="torrent.downloader_name"
-                      class="downloader-tag"
-                      :style="downloaderMetaStyle(torrent)"
-                    >
-                      <span
-                        class="downloader-dot"
-                        :style="{
-                          backgroundColor: getDownloaderStyle(torrent.client_id)
-                            .dot,
-                        }"
-                      ></span>
-                      {{ torrent.downloader_name }}
-                    </span>
-                    <span v-if="torrent.category" class="category-badge">
-                      <IconifyIcon icon="lucide:folder" class="size-3" />{{
-                        torrent.category
-                      }}
-                    </span>
-                    <span
-                      v-if="!torrent.noprogress"
-                      class="state-badge"
-                      :class="stateClass(torrent)"
-                    >
-                      {{ stateLabel(torrent) }}
-                    </span>
-                  </div>
-                  <div v-if="torrent.labels?.length" class="card-tags-row">
-                    <span
-                      v-for="tag in torrent.labels"
-                      :key="tag"
-                      class="tag-badge"
-                      :style="tagBadgeStyle(tag)"
-                    >
-                      {{ tag }}
-                    </span>
-                  </div>
-                  <div v-if="torrent.save_path" class="save-path truncate">
-                    {{ torrent.save_path }}
-                  </div>
-                </div>
-                <div class="card-right">
-                  <NDropdown
-                    v-if="!torrent.nomenu"
-                    :options="getDropdownOptions(torrent)"
-                    @select="
-                      (key) => handleDropdownSelect(key as string, torrent)
-                    "
-                  >
-                    <NButton text>
-                      <IconifyIcon icon="lucide:more-vertical" class="size-5" />
-                    </NButton>
-                  </NDropdown>
-                </div>
-              </div>
-              <div class="card-bottom-row">
-                <div v-if="!torrent.noprogress" class="progress-bar-wrap">
-                  <div class="progress-text">{{ torrent.progress }}%</div>
-                  <div class="progress-track">
-                    <div
-                      class="progress-fill"
-                      :style="{
-                        width: `${torrent.progress}%`,
-                        backgroundColor: getDownloaderStyle(torrent.client_id)
-                          .dot,
-                      }"
-                    ></div>
-                  </div>
-                </div>
-                <div
-                  v-if="torrent.size != null && torrent.size !== ''"
-                  class="torrent-size"
-                >
-                  {{ torrent.size }}
-                </div>
-                <div class="torrent-speed">{{ torrent.speed }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- List View -->
-        <div v-else class="torrent-list">
-          <div
-            v-for="torrent in filteredTorrents"
-            :key="torrent.id"
-            class="torrent-list-item"
-            :class="{ 'torrent-list-selected': selectedIds.has(torrent.id) }"
-          >
-            <input
-              type="checkbox"
-              :checked="selectedIds.has(torrent.id)"
-              class="torrent-checkbox"
-              @click.stop
-              @change="toggleSelect(torrent.id)"
-            />
-            <MediaPoster
-              v-if="torrent.image"
-              :src="torrent.image"
-              :content-profile="torrent.content_profile"
-              class="torrent-list-poster rounded"
-              alt=""
-            />
-            <div
-              v-else
-              class="torrent-list-poster-placeholder flex items-center justify-center rounded"
-            >
-              <IconifyIcon
-                icon="lucide:film"
-                class="size-5"
-                style="color: hsl(var(--muted-foreground))"
-              />
-            </div>
-
-            <div class="torrent-list-info">
-              <NTooltip :show-arrow="false">
-                <template #trigger>
-                  <h3 class="torrent-list-title truncate">
-                    {{ torrent.title || torrent.name }}
-                  </h3>
-                </template>
-                {{ torrent.title || torrent.name }}
-              </NTooltip>
-
-              <div class="torrent-list-meta">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    v-if="torrent.downloader_name"
-                    class="downloader-tag"
-                    :style="downloaderMetaStyle(torrent)"
-                  >
-                    <span
-                      class="downloader-dot"
-                      :style="{
-                        backgroundColor: getDownloaderStyle(torrent.client_id)
-                          .dot,
-                      }"
-                    ></span>
-                    {{ torrent.downloader_name }}
-                  </span>
-                  <span v-if="torrent.category" class="category-badge">
-                    <IconifyIcon icon="lucide:folder" class="size-3" />{{
-                      torrent.category
-                    }}
-                  </span>
-                  <span
-                    v-if="!torrent.noprogress"
-                    class="state-badge"
-                    :class="stateClass(torrent)"
-                  >
-                    {{ stateLabel(torrent) }}
-                  </span>
-                </div>
-                <div
-                  v-if="torrent.labels?.length"
-                  class="flex items-center gap-1 flex-wrap mt-0.5"
-                >
-                  <span
-                    v-for="tag in torrent.labels"
-                    :key="tag"
-                    class="tag-badge"
-                    :style="tagBadgeStyle(tag)"
-                    >{{ tag }}</span
-                  >
-                </div>
-                <span v-if="torrent.save_path" class="save-path truncate">{{
-                  torrent.save_path
-                }}</span>
-              </div>
-            </div>
-
-            <div class="torrent-list-progress">
-              <div class="flex items-center gap-2">
-                <div class="progress-text">{{ torrent.progress }}%</div>
-                <div class="progress-track">
-                  <div
-                    class="progress-fill"
-                    :style="{
-                      width: `${torrent.progress}%`,
-                      backgroundColor: getDownloaderStyle(torrent.client_id)
-                        .dot,
-                    }"
-                  ></div>
-                </div>
-              </div>
-              <div
-                v-if="torrent.size != null && torrent.size !== ''"
-                class="torrent-list-size"
-              >
-                {{ torrent.size }}
-              </div>
-              <div class="torrent-list-speed">{{ torrent.speed }}</div>
-            </div>
-
-            <div class="torrent-list-actions">
-              <NDropdown
-                v-if="!torrent.nomenu"
-                :options="getDropdownOptions(torrent)"
-                @select="(key) => handleDropdownSelect(key as string, torrent)"
-              >
-                <NButton text>
-                  <IconifyIcon icon="lucide:more-vertical" class="size-5" />
-                </NButton>
-              </NDropdown>
-            </div>
-          </div>
+            :torrent="torrent"
+            :view-mode="viewMode"
+            :selected="selectedIds.has(torrent.id)"
+            :options="getDropdownOptions(torrent)"
+            :favicon="siteFavicons[torrent.site] || ''"
+            :downloader-color="
+              torrent.downloader_color || getDownloaderColor(torrent.client_id)
+            "
+            @toggle="toggleSelect"
+            @action="handleDropdownSelect"
+          />
         </div>
 
         <div v-if="totalCount > pageSize" class="pagination-row">
@@ -1018,77 +707,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.header-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.75rem;
-}
-
-.header-actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-@media (max-width: 640px) {
-  .header-row {
-    flex-direction: column;
-    gap: 0.75rem;
-    align-items: stretch;
-  }
-
-  .header-actions {
-    justify-content: flex-end;
-    width: 100%;
-  }
-
-  .header-actions :deep(.downloading-add) {
-    position: relative;
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border-radius: 10px;
-  }
-
-  .header-actions :deep(.downloading-add .n-button__content) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    white-space: nowrap;
-    clip-path: inset(50%);
-  }
-
-  .header-actions :deep(.downloading-add .n-icon-slot) {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    margin: 0 !important;
-    transform: translate(-50%, -50%);
-  }
-
-  .downloading-add-label {
-    display: none;
-  }
-}
-
-.page-title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.4;
-  color: hsl(var(--foreground));
-}
-
 .toolbar-row {
   display: flex;
   flex-wrap: wrap;
@@ -1102,13 +720,6 @@ onUnmounted(() => {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-}
-
-.view-actions :deep(.n-button) {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 10px;
 }
 
 .type-tab-group {
@@ -1141,7 +752,7 @@ onUnmounted(() => {
 .type-tab-active {
   color: hsl(var(--card-foreground));
   background-color: hsl(var(--card));
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 5%);
 }
 
 .tab-dot {
@@ -1170,234 +781,18 @@ onUnmounted(() => {
   background-color: hsl(var(--muted-foreground) / 15%);
 }
 
-/* ===== Grid View ===== */
 .torrent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-  gap: 0.75rem;
-}
-
-.torrent-card {
-  min-width: 0;
-  overflow: hidden;
-  background-color: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
-  transition: box-shadow 0.2s;
-}
-
-.torrent-card:hover {
-  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
-}
-
-.torrent-card-inner {
-  padding: 0.875rem 1rem;
-}
-
-.card-top-row {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-}
-
-.card-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  align-items: center;
-  margin-top: 0.375rem;
-}
-
-.card-tags-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  align-items: center;
-  margin-top: 0.375rem;
-}
-
-.card-right {
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.card-bottom-row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding-top: 0.5rem;
-  margin-top: 0.625rem;
-  border-top: 1px solid hsl(var(--border) / 50%);
-}
-
-.progress-bar-wrap {
-  display: flex;
-  flex: 1;
-  gap: 0.5rem;
-  align-items: center;
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  gap: 0.875rem;
   min-width: 0;
 }
 
-.torrent-poster {
-  flex-shrink: 0;
-  width: 80px;
-  height: 80px;
-  object-fit: cover;
-  background-color: hsl(var(--muted));
-}
-
-.torrent-poster-placeholder {
-  flex-shrink: 0;
-  width: 80px;
-  height: 80px;
-  background-color: hsl(var(--muted));
-}
-
-.torrent-title {
-  margin-bottom: 0.25rem;
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 1.4;
-  color: hsl(var(--card-foreground));
-}
-
-/* ===== List View ===== */
 .torrent-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-}
-
-.torrent-list-item {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  background-color: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
-  transition: box-shadow 0.2s;
-}
-
-.torrent-list-item:hover {
-  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
-}
-
-.torrent-list-poster {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  object-fit: cover;
-  background-color: hsl(var(--muted));
-}
-
-.torrent-list-poster-placeholder {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  background-color: hsl(var(--muted));
-}
-
-.torrent-list-info {
-  flex: 1;
+  gap: 0.625rem;
   min-width: 0;
-}
-
-.torrent-list-title {
-  margin-bottom: 0.25rem;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  line-height: 1.4;
-  color: hsl(var(--card-foreground));
-}
-
-.torrent-list-meta {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.torrent-list-progress {
-  flex-shrink: 0;
-  width: 180px;
-}
-
-.torrent-list-speed {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-  text-align: right;
-}
-
-.torrent-list-size {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-  text-align: right;
-}
-
-.torrent-list-actions {
-  flex-shrink: 0;
-}
-
-/* ===== Common ===== */
-.torrent-speed {
-  margin-top: 0.25rem;
-  font-size: 0.875rem;
-  color: hsl(var(--muted-foreground));
-}
-
-.torrent-size {
-  flex-shrink: 0;
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-  white-space: nowrap;
-}
-
-.downloader-tag {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 0.375rem;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border-radius: 9999px;
-}
-
-.downloader-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.save-path {
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-}
-
-.progress-text {
-  flex-shrink: 0;
-  width: 2.5rem;
-  font-size: 0.875rem;
-  color: hsl(var(--muted-foreground));
-  text-align: right;
-}
-
-.progress-track {
-  flex: 1;
-  height: 0.5rem;
-  overflow: hidden;
-  background-color: hsl(var(--muted));
-  border-radius: 9999px;
-}
-
-.progress-fill {
-  min-width: 4px;
-  height: 100%;
-  border-radius: 9999px;
-  transition: width 0.5s ease;
 }
 
 /* ===== Batch actions ===== */
@@ -1422,82 +817,6 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-.torrent-checkbox {
-  flex-shrink: 0;
-  width: 1rem;
-  height: 1rem;
-  accent-color: hsl(var(--primary));
-  cursor: pointer;
-}
-
-.torrent-card-selected {
-  border-color: hsl(var(--primary) / 40%);
-  box-shadow: 0 0 0 1px hsl(var(--primary) / 20%);
-}
-
-.torrent-list-selected {
-  border-color: hsl(var(--primary) / 40%);
-  box-shadow: 0 0 0 1px hsl(var(--primary) / 20%);
-}
-
-/* ===== Tag & Category Badges ===== */
-.tag-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.4rem;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.3;
-  white-space: nowrap;
-  border: 1px solid;
-  border-radius: 0.25rem;
-}
-
-.category-badge {
-  display: inline-flex;
-  gap: 0.2rem;
-  align-items: center;
-  padding: 0.1rem 0.4rem;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.3;
-  color: hsl(var(--primary-foreground));
-  white-space: nowrap;
-  background-color: hsl(var(--primary) / 20%);
-  border: 1px solid hsl(var(--primary) / 30%);
-  border-radius: 0.25rem;
-}
-
-/* ===== State Badge ===== */
-.state-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.4rem;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.3;
-  white-space: nowrap;
-  border-radius: 0.25rem;
-}
-
-.state-downloading {
-  color: hsl(var(--success));
-  background-color: hsl(var(--success) / 12%);
-  border: 1px solid hsl(var(--success) / 30%);
-}
-
-.state-paused {
-  color: hsl(var(--warning));
-  background-color: hsl(var(--warning) / 12%);
-  border: 1px solid hsl(var(--warning) / 30%);
-}
-
-.state-seeding {
-  color: hsl(var(--primary));
-  background-color: hsl(var(--primary) / 12%);
-  border: 1px solid hsl(var(--primary) / 30%);
-}
-
 /* ===== Pagination ===== */
 .pagination-row {
   display: flex;
@@ -1516,12 +835,7 @@ onUnmounted(() => {
   font-size: 0.8125rem;
 }
 
-/* ===== Mobile ===== */
 @media (max-width: 768px) {
-  .header-row {
-    margin-bottom: 0.5rem;
-  }
-
   .toolbar-row {
     justify-content: space-between;
     width: 100%;
@@ -1529,65 +843,8 @@ onUnmounted(() => {
   }
 
   .torrent-grid {
-    grid-template-columns: 1fr;
-    gap: 0.5rem;
-  }
-
-  .torrent-card-inner {
-    padding: 0.625rem 0.75rem;
-  }
-
-  .torrent-poster,
-  .torrent-poster-placeholder {
-    width: 48px;
-    height: 48px;
-  }
-
-  .torrent-title {
-    margin-bottom: 0.125rem;
-    font-size: 0.8125rem;
-  }
-
-  .downloader-tag {
-    padding: 0.1rem 0.375rem;
-    font-size: 0.6875rem;
-  }
-
-  .save-path {
-    font-size: 0.6875rem;
-  }
-
-  .torrent-speed {
-    margin-top: 0.125rem;
-    font-size: 0.75rem;
-  }
-
-  .progress-text {
-    width: 2rem;
-    font-size: 0.75rem;
-  }
-
-  .torrent-list-item {
-    gap: 0.5rem;
-    padding: 0.625rem;
-  }
-
-  .torrent-list-poster,
-  .torrent-list-poster-placeholder {
-    width: 36px;
-    height: 36px;
-  }
-
-  .torrent-list-progress {
-    width: 80px;
-  }
-
-  .torrent-list-title {
-    font-size: 0.875rem;
-  }
-
-  .torrent-list-speed {
-    display: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
   }
 
   .type-tab-group {
@@ -1606,15 +863,6 @@ onUnmounted(() => {
     padding: 0.3rem 0.75rem;
     font-size: 0.8125rem;
     white-space: nowrap;
-  }
-
-  .card-bottom-row {
-    padding-top: 0.375rem;
-    margin-top: 0.5rem;
-  }
-
-  .card-top-row {
-    gap: 0.5rem;
   }
 }
 </style>

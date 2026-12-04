@@ -211,18 +211,25 @@ const showRefreshInDropdown = computed(
     preferences.widget.refreshButtonPosition === 'user-dropdown',
 );
 
-const hasAnyInDropdown = computed(
-  () =>
-    showLockInDropdown.value ||
-    showLogoutInDropdown.value ||
-    showGlobalSearchInDropdown.value ||
-    showThemeToggleInDropdown.value ||
-    showLanguageToggleInDropdown.value ||
-    showTimezoneInDropdown.value ||
-    showFullscreenInDropdown.value ||
-    showNotificationInDropdown.value ||
-    showRefreshInDropdown.value,
-);
+const accountMenuItems = computed(() => {
+  const items = [
+    {
+      enabled: preferencesButtonPosition.value.userDropdown,
+      id: 'preferences',
+    },
+    { enabled: showLockInDropdown.value, id: 'lockScreenBtn' },
+    { enabled: showLogoutInDropdown.value, id: 'logoutBtn' },
+  ].filter((item) => item.enabled);
+  const order = preferences.widget.order || [];
+  return items.toSorted((a, b) => {
+    const aIndex = order.indexOf(a.id);
+    const bIndex = order.indexOf(b.id);
+    return (
+      (aIndex === -1 ? Number.MAX_SAFE_INTEGER : aIndex) -
+      (bIndex === -1 ? Number.MAX_SAFE_INTEGER : bIndex)
+    );
+  });
+});
 
 const altView = computed(() => (isWindowsOs() ? 'Alt' : '⌥'));
 
@@ -436,35 +443,49 @@ if (preferences.shortcutKeys.enable) {
           </VbenIconButton>
           {{ menu.text }}
         </DropdownMenuItem>
-        <template v-if="showLockInDropdown || showLogoutInDropdown">
-          <DropdownMenuSeparator v-if="showLockInDropdown" />
-          <DropdownMenuItem
-            v-if="showLockInDropdown"
-            class="mx-1 flex cursor-pointer items-center rounded-sm py-1 leading-8"
-            @click="handleOpenLock"
+        <template v-if="accountMenuItems.length > 0">
+          <DropdownMenuSeparator />
+          <template
+            v-for="accountItem in accountMenuItems"
+            :key="accountItem.id"
           >
-            <VbenIconButton class="mr-2" @click="handleOpenLock">
-              <LockKeyhole class="size-4" />
-            </VbenIconButton>
-            {{ $t('ui.widgets.lockScreen.title') }}
-            <DropdownMenuShortcut v-if="enableLockScreenShortcutKey">
-              {{ altView }} L
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator v-if="showLogoutInDropdown" />
-          <DropdownMenuItem
-            v-if="showLogoutInDropdown"
-            class="mx-1 flex cursor-pointer items-center rounded-sm py-1 leading-8"
-            @click="handleLogout"
-          >
-            <VbenIconButton class="mr-2" @click="handleLogout">
-              <LogOut class="size-4" />
-            </VbenIconButton>
-            {{ $t('common.logout') }}
-            <DropdownMenuShortcut v-if="enableLogoutShortcutKey">
-              {{ altView }} Q
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
+            <DropdownMenuItem
+              v-if="accountItem.id === 'lockScreenBtn'"
+              class="mx-1 flex cursor-pointer items-center rounded-sm py-1 leading-8"
+              @click="handleOpenLock"
+            >
+              <VbenIconButton class="mr-2" @click="handleOpenLock">
+                <LockKeyhole class="size-4" />
+              </VbenIconButton>
+              {{ $t('ui.widgets.lockScreen.title') }}
+              <DropdownMenuShortcut v-if="enableLockScreenShortcutKey">
+                {{ altView }} L
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              v-if="accountItem.id === 'logoutBtn'"
+              class="mx-1 flex cursor-pointer items-center rounded-sm py-1 leading-8"
+              @click="handleLogout"
+            >
+              <VbenIconButton class="mr-2" @click="handleLogout">
+                <LogOut class="size-4" />
+              </VbenIconButton>
+              {{ $t('common.logout') }}
+              <DropdownMenuShortcut v-if="enableLogoutShortcutKey">
+                {{ altView }} Q
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              v-if="accountItem.id === 'preferences'"
+              class="mx-1 flex cursor-pointer items-center rounded-sm py-1 leading-8"
+              @click="handleOpenSettings"
+            >
+              <VbenIconButton class="mr-2" @click="handleOpenSettings">
+                <Settings class="size-4" />
+              </VbenIconButton>
+              {{ $t('preferences.title') }}
+            </DropdownMenuItem>
+          </template>
         </template>
         <template
           v-if="
@@ -559,19 +580,6 @@ if (preferences.shortcutKeys.enable) {
             {{ $t('preferences.widget.refresh') }}
           </DropdownMenuItem>
         </template>
-        <DropdownMenuSeparator
-          v-if="hasAnyInDropdown || preferencesButtonPosition.userDropdown"
-        />
-        <DropdownMenuItem
-          v-if="preferencesButtonPosition.userDropdown"
-          class="mx-1 flex cursor-pointer items-center rounded-sm py-1 leading-8"
-          @click="handleOpenSettings"
-        >
-          <VbenIconButton class="mr-2" @click="handleOpenSettings">
-            <Settings class="size-4" />
-          </VbenIconButton>
-          {{ $t('preferences.title') }}
-        </DropdownMenuItem>
       </div>
     </DropdownMenuContent>
   </DropdownMenu>

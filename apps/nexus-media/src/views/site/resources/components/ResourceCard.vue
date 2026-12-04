@@ -62,7 +62,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
         </div>
       </div>
 
-      <div v-if="parseLabels(item.labels).length > 0" class="resource-badges">
+      <div class="resource-badges">
         <span
           v-for="label in parseLabels(item.labels)"
           :key="label"
@@ -75,6 +75,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
       <div
         v-if="item.description"
         class="resource-desc"
+        :title="item.description"
         :style="{
           background: 'hsl(var(--accent) / 40%)',
           color: 'hsl(var(--muted-foreground))',
@@ -141,6 +142,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
 
 <style scoped>
 .resource-card {
+  height: 100%;
   overflow: hidden;
   transition: box-shadow 0.2s ease;
 }
@@ -150,6 +152,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
 }
 
 .resource-card :deep(.n-card__content) {
+  height: 100%;
   padding: 0;
 }
 
@@ -157,6 +160,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  height: 100%;
   padding: 0.75rem;
 }
 
@@ -196,6 +200,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
 
 .resource-title-text {
   display: -webkit-box;
+  min-height: calc(1.4em * 2);
   overflow: hidden;
   -webkit-line-clamp: 2;
   font-size: 0.875rem;
@@ -219,6 +224,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
   flex-wrap: wrap;
   gap: 0.25rem;
   align-items: center;
+  min-height: 1.25rem;
 }
 
 .resource-tag {
@@ -291,9 +297,14 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
 }
 
 .resource-desc span {
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
+  min-height: calc(1.45em * 3);
+  overflow: hidden;
+  -webkit-line-clamp: 3;
   overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
 }
 
 .resource-meta {
@@ -301,6 +312,7 @@ const { formatDate, formatSize, getFreeTag, getLabelClass, parseLabels } =
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  min-height: 1.25rem;
   font-size: 0.75rem;
 }
 

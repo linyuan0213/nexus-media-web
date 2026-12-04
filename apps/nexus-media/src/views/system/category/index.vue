@@ -5,6 +5,7 @@ import { IconifyIcon } from '@vben/icons';
 
 import {
   NButton,
+  NDynamicTags,
   NEmpty,
   NInput,
   NSelect,
@@ -397,7 +398,19 @@ function removeRule(index: number) {
   );
 }
 
+function ruleValues(value: CategoryRule['value']): string[] {
+  return (Array.isArray(value) ? value : [value])
+    .map((item) => String(item))
+    .filter(Boolean);
+}
+
 function updateRuleValue(index: number, value: string | string[]) {
+  if (Array.isArray(value)) {
+    updateRule(index, {
+      value: [...new Set(value.map((item) => item.trim()).filter(Boolean))],
+    });
+    return;
+  }
   updateRule(index, { value });
 }
 
@@ -690,18 +703,27 @@ onMounted(fetch);
                       (value: string) => updateRuleValue(index, value)
                     "
                   />
+                  <NDynamicTags
+                    v-else-if="
+                      rule.operator !== 'exists' &&
+                      valueOptions(rule.field).length === 0
+                    "
+                    :value="ruleValues(rule.value)"
+                    :input-props="{ placeholder: '输入值，回车添加' }"
+                    class="rule-value-tags"
+                    size="small"
+                    @update:value="
+                      (value: string[]) => updateRuleValue(index, value)
+                    "
+                  />
                   <NSelect
                     v-else-if="rule.operator !== 'exists'"
-                    :value="
-                      Array.isArray(rule.value)
-                        ? rule.value
-                        : [String(rule.value || '')]
-                    "
+                    :value="ruleValues(rule.value)"
                     :options="valueOptions(rule.field)"
                     size="small"
                     multiple
                     filterable
-                    tag
+                    :tag="true"
                     placeholder="选择或输入值"
                     @update:value="
                       (value: string[]) => updateRuleValue(index, value)
@@ -970,6 +992,10 @@ onMounted(fetch);
   align-items: center;
 }
 
+.rule-value-tags {
+  min-width: 0;
+}
+
 .exists-placeholder {
   padding: 0 0.5rem;
   font-size: 0.75rem;
@@ -1011,7 +1037,7 @@ onMounted(fetch);
 
 @media (max-width: 820px) {
   .category-page {
-    padding: 0.7rem;
+    padding: 1rem;
   }
 
   .category-shell {
