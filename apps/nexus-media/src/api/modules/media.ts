@@ -158,6 +158,7 @@ export async function searchMediaApi(params: MediaApi.SearchParams) {
 export async function searchMetadataApi(params: {
   content_profile?: string;
   limit?: number;
+  media_type?: string;
   provider?: string;
   query: string;
   timeout_seconds?: number;
@@ -316,7 +317,7 @@ export async function removeFromLibraryApi(id: number) {
 /** 获取搜索结果 */
 export async function getSearchResultApi(sessionId?: string) {
   return requestClient.post<{
-    result: Record<string, any>;
+    items: Array<Record<string, any>>;
     total: number;
   }>('/media/search/results', sessionId ? { session_id: sessionId } : {});
 }
@@ -330,6 +331,7 @@ export async function subscribeSearchProgressApi(
       pct: number,
       text: string,
       sites?: SiteSearchStatus[],
+      target?: Record<string, any>,
     ) => void;
   },
   signal?: AbortSignal,
@@ -356,6 +358,7 @@ export async function subscribeSearchProgressApi(
                 parsed.value ?? 0,
                 parsed.text ?? '',
                 parsed.sites ?? undefined,
+                parsed.target ?? undefined,
               );
             } catch {
               // ignore parse errors
@@ -438,9 +441,6 @@ export interface TransferHistoryItem {
   DATE: string;
   SYNC_MODE?: string;
   RMT_MODE?: string;
-  SEEDS_SEASON?: number;
-  SEEDS_EPISODE?: number;
-  SEEDS_END_EPISODE?: number;
   CONTENT_PROFILE?: string;
   SOURCE_STATE?: HistoryFileState;
   SOURCE_DELETED_AT?: null | string;
@@ -481,6 +481,8 @@ export interface TransferStatisticsResult {
   movie_nums: number[];
   tv_nums: number[];
   anime_nums: number[];
+  tv_series_nums: number[];
+  anime_series_nums: number[];
 }
 
 export interface UnknownItem {
@@ -572,10 +574,13 @@ export async function getTransferHistoryApi(params: {
 }
 
 /** 获取转移统计 */
-export async function getTransferStatisticsApi(days?: number) {
+export async function getTransferStatisticsApi(
+  days?: number,
+  scope?: 'lifecycle' | 'transfer',
+) {
   return requestClient.post<TransferStatisticsResult>(
     '/media/transfer/statistics',
-    { days },
+    { days, scope },
   );
 }
 
@@ -949,6 +954,7 @@ export namespace DiscoveryApi {
     kind: string;
     icon?: string;
     facets: string[];
+    supported_sorts?: string[];
     page_size: number;
   }
 

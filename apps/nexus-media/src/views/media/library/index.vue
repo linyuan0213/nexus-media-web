@@ -214,7 +214,7 @@ onMounted(fetchData);
 
 @media (max-width: 640px) {
   .library-page {
-    padding: 12px;
+    padding: 1rem;
   }
 
   .library-page :deep(.page-header-title) {

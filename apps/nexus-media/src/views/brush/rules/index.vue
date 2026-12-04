@@ -669,10 +669,11 @@ onMounted(() => {
       subtitle="管理选种、删种、停种三方规则模板，任务可独立引用"
     >
       <template #actions>
-        <NButton text size="small" @click="fetchRules">
+        <NButton size="small" :loading="loading" @click="fetchRules">
           <template #icon>
-            <IconifyIcon icon="lucide:refresh-cw" class="size-3.5" />
+            <IconifyIcon icon="lucide:refresh-cw" class="h-4 w-4" />
           </template>
+          刷新
         </NButton>
       </template>
     </PageHeader>
@@ -1446,7 +1447,7 @@ onMounted(() => {
 <style scoped>
 /* ========== Page Layout ========== */
 .rules-page {
-  padding: 1.5rem;
+  padding: 1rem;
 }
 
 /* ========== Type Tabs ========== */
@@ -1769,7 +1770,7 @@ onMounted(() => {
 /* ========== Mobile ========== */
 @media (max-width: 768px) {
   .rules-page {
-    padding: 0.75rem;
+    padding: 1rem;
   }
 
   .rules-list {

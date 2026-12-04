@@ -97,17 +97,6 @@ function sourcePath(item: HistoryItem) {
             <span v-if="item.SEASON_EPISODE" class="tag">
               {{ item.SEASON_EPISODE }}
             </span>
-            <span
-              v-if="
-                item.SEEDS_SEASON &&
-                item.SEEDS_EPISODE &&
-                !item.SEASON_EPISODE.includes(`S${String(item.SEEDS_SEASON)}`)
-              "
-              class="tag"
-              :title="`种子原始: S${item.SEEDS_SEASON}E${item.SEEDS_EPISODE}${item.SEEDS_END_EPISODE ? `-E${item.SEEDS_END_EPISODE}` : ''}`"
-            >
-              原始 S{{ item.SEEDS_SEASON }}E{{ item.SEEDS_EPISODE }}
-            </span>
             <span class="tag">{{ modeLabel(item) }}</span>
           </div>
           <div class="record-path" :title="sourcePath(item)">

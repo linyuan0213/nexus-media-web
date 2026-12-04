@@ -39,7 +39,7 @@ function buildOption() {
       bottom: 24,
       containLabel: true,
       left: 12,
-      right: 12,
+      right: 32,
       top: 40,
     },
     legend: {
@@ -74,7 +74,15 @@ function buildOption() {
       trigger: 'axis',
     },
     xAxis: {
-      axisLabel: { color: mutedColor.value as any },
+      axisLabel: {
+        color: mutedColor.value as any,
+        hideOverlap: true,
+        interval: 'auto' as const,
+        overflow: 'truncate' as const,
+        showMaxLabel: true,
+        showMinLabel: true,
+        width: 80,
+      },
       axisLine: { show: false },
       axisTick: { show: false },
       boundaryGap: false,

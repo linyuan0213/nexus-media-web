@@ -264,7 +264,7 @@ watch(
   align-items: center;
   padding: 6px 8px;
   font-size: 13px;
-  background: hsl(var(--accent));
+  background: hsl(var(--accent) / 50%);
   border-radius: 6px;
 }
 

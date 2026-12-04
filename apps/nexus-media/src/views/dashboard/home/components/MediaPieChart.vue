@@ -15,7 +15,7 @@ const props = defineProps<Props>();
 
 const MEDIA_COLORS: Record<string, string> = {
   电影: 'hsl(26, 85%, 65%)',
-  电视剧: 'hsl(201, 66%, 57%)',
+  '电视剧/动漫': 'hsl(201, 66%, 57%)',
   动漫: 'hsl(346, 74%, 67%)',
   音乐: 'hsl(165, 70%, 42%)',
 };

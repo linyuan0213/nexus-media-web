@@ -1,7 +1,14 @@
 <script lang="ts" setup>
 import type { DashboardApi, DownloaderSpeedStatistics } from '#/api';
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+} from 'vue';
 
 import { NCard, NEmpty, NSpin, NTag } from 'naive-ui';
 
@@ -75,6 +82,7 @@ const schedulerJobs = ref<any[]>([]);
 // 订阅数（电影+电视剧订阅总数）
 const subscribeCount = ref(0);
 const subscribeNewToday = ref(0);
+const completedToday = ref({ anime: 0, movie: 0, total: 0, tv: 0 });
 
 // 订阅数趋势：今日新增订阅数（按条目 add_date 统计）
 const subscribeTrend = computed(() => {
@@ -93,41 +101,40 @@ const trafficDaily = ref<{
 
 type TrafficTrend = { text: string; type: 'down' | 'neutral' | 'up' };
 
-function trafficDelta(cur: number, prev: number): TrafficTrend | undefined {
-  if (cur === 0 && prev === 0) return undefined;
-  const diff = cur - prev;
-  if (diff === 0) return { text: '0', type: 'neutral' };
-  const sign = diff > 0 ? '+' : '-';
-  return {
-    text: `${sign}${formatSize(Math.abs(diff))}`,
-    type: diff > 0 ? 'up' : 'down',
-  };
+function todayKey() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function trafficToday(value: number): TrafficTrend | undefined {
+  if (!Number.isFinite(value)) return undefined;
+  if (value <= 0) return { text: '0', type: 'neutral' as const };
+  return { text: `+${formatSize(value)}`, type: 'up' };
 }
 
 const uploadTrend = computed(() => {
   const d = trafficDaily.value;
-  if (d.dates.length < 2 || d.series.length === 0) return undefined;
+  if (d.dates.length === 0 || d.series.length === 0) return undefined;
+  if (d.dates.at(-1) !== todayKey())
+    return { text: '0', type: 'neutral' as const };
   const last = d.dates.length - 1;
-  let cur = 0;
-  let prev = 0;
-  for (const s of d.series) {
-    cur += s.upload[last] || 0;
-    prev += s.upload[last - 1] || 0;
-  }
-  return trafficDelta(cur, prev);
+  return trafficToday(
+    d.series.reduce((sum, s) => sum + (s.upload[last] || 0), 0),
+  );
 });
 
 const downloadTrend = computed(() => {
   const d = trafficDaily.value;
-  if (d.dates.length < 2 || d.series.length === 0) return undefined;
+  if (d.dates.length === 0 || d.series.length === 0) return undefined;
+  if (d.dates.at(-1) !== todayKey())
+    return { text: '0', type: 'neutral' as const };
   const last = d.dates.length - 1;
-  let cur = 0;
-  let prev = 0;
-  for (const s of d.series) {
-    cur += s.download[last] || 0;
-    prev += s.download[last - 1] || 0;
-  }
-  return trafficDelta(cur, prev);
+  return trafficToday(
+    d.series.reduce((sum, s) => sum + (s.download[last] || 0), 0),
+  );
 });
 
 // 计算属性
@@ -145,7 +152,7 @@ const mediaPieData = computed(() => {
   const c = libraryData.value?.media_counts || {};
   return [
     { name: '电影', value: Number(c.Movie) || 0 },
-    { name: '电视剧', value: Number(c.Series) || 0 },
+    { name: '电视剧/动漫', value: Number(c.Series) || 0 },
     { name: '音乐', value: Number(c.Music) || 0 },
   ].filter((i) => i.value > 0);
 });
@@ -215,35 +222,20 @@ const totalDownload = computed(() => {
   );
 });
 
-// 今日 vs 昨日差值趋势：返回徽标差值文案与方向
-function dayTrend(
-  nums: number[] | undefined,
-  formatter: (n: number) => string,
-) {
-  if (!nums || nums.length === 0) return undefined;
-  const today = nums.at(-1) ?? 0;
-  const yesterday = nums.length > 1 ? (nums.at(-2) ?? 0) : 0;
-  const diff = today - yesterday;
-  let text = '0';
-  let type: 'down' | 'neutral' | 'up' = 'neutral';
-  if (diff > 0) {
-    text = `+${formatter(diff)}`;
-    type = 'up';
-  } else if (diff < 0) {
-    text = `-${formatter(-diff)}`;
-    type = 'down';
-  }
-  return { text, type };
-}
+// 电影/剧集卡片的徽标来自今天完成的订阅，和订阅历史保持一致。
+const movieTrend = computed(() => {
+  const today = completedToday.value.movie;
+  return today > 0
+    ? { text: `+${today}`, type: 'up' as const }
+    : { text: '0', type: 'neutral' as const };
+});
 
-const movieTrend = computed(() =>
-  dayTrend(transferStats.value?.movie_nums, (n) => `${n}`),
-);
-// 电视剧卡片按剧数口径，趋势用去重剧数
-const seriesTrend = computed(() =>
-  dayTrend(transferStats.value?.tv_series_nums, (n) => `${n} 部`),
-);
-
+const seriesTrend = computed(() => {
+  const today = completedToday.value.tv + completedToday.value.anime;
+  return today > 0
+    ? { text: `+${today}`, type: 'up' as const }
+    : { text: '0', type: 'neutral' as const };
+});
 function parseSizeToBytes(size?: number | string): number {
   if (size === undefined || size === null || size === '') return 0;
   if (typeof size === 'number') return size;
@@ -348,6 +340,12 @@ async function fetchData() {
     schedulerJobs.value = jobRes || [];
     subscribeCount.value = Number(subscriptionCount?.total || 0);
     subscribeNewToday.value = Number(subscriptionCount?.new_today || 0);
+    completedToday.value = {
+      anime: Number(subscriptionCount?.completed_today?.anime || 0),
+      movie: Number(subscriptionCount?.completed_today?.movie || 0),
+      total: Number(subscriptionCount?.completed_today?.total || 0),
+      tv: Number(subscriptionCount?.completed_today?.tv || 0),
+    };
     fetchDownloaderStats();
   } catch {
     // 静默失败
@@ -359,21 +357,50 @@ async function fetchData() {
 // 系统状态 30s 轮询（含下载器负载）：显式 setInterval，组件卸载清理
 let sysTimer: null | ReturnType<typeof setInterval> = null;
 
+let firstActivation = true;
+let initialized = false;
+
+function startPolling() {
+  if (!sysTimer) {
+    sysTimer = setInterval(() => {
+      fetchSystemStatus();
+      fetchDownloaderStats();
+    }, 30_000);
+  }
+}
+
+function stopPolling() {
+  if (sysTimer) {
+    clearInterval(sysTimer);
+    sysTimer = null;
+  }
+}
+
 onMounted(() => {
+  initialized = true;
   fetchData();
-  sysTimer = setInterval(() => {
-    fetchSystemStatus();
-    fetchDownloaderStats();
-  }, 30_000);
+  startPolling();
 });
 
+onActivated(() => {
+  if (firstActivation) {
+    firstActivation = false;
+    return;
+  }
+  if (initialized) fetchData();
+  startPolling();
+});
+
+onDeactivated(stopPolling);
+
 onBeforeUnmount(() => {
-  if (sysTimer) clearInterval(sysTimer);
+  initialized = false;
+  stopPolling();
 });
 </script>
 
 <template>
-  <div class="p-4 lg:p-6">
+  <div class="p-4 pb-20 lg:p-6 lg:pb-6">
     <NSpin :show="loading">
       <!-- 欢迎头 -->
       <WelcomeHeader
@@ -397,7 +424,7 @@ onBeforeUnmount(() => {
         />
         <StatCard
           icon="lucide:tv"
-          title="电视剧"
+          title="电视剧/动漫"
           :value="mediaCount.series"
           icon-color="var(--tblr-teal)"
           icon-bg="color-mix(in srgb, var(--tblr-teal) 10%, transparent)"

@@ -1,11 +1,13 @@
 <script lang="ts" setup>
+import type { DropdownOption } from 'naive-ui';
+
 import type { FileTarget, HistoryItem } from '../types';
 
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
-import { NButton, NSpin } from 'naive-ui';
+import { NButton, NDropdown, NSpin } from 'naive-ui';
 
 import MediaPoster from '#/components/media/MediaPoster.vue';
 
@@ -72,6 +74,37 @@ const sourcePath = computed(() =>
     ? joinPath(props.item.SOURCE_PATH, props.item.SOURCE_FILENAME)
     : '',
 );
+
+const mobileMoreOptions = computed<DropdownOption[]>(() => [
+  {
+    key: 'check-files',
+    label: '检测文件状态',
+    icon: () => h(IconifyIcon, { icon: 'lucide:refresh-cw', class: 'size-4' }),
+    disabled: props.busy,
+  },
+  {
+    key: 'delete-record',
+    label: '移除此记录',
+    icon: () =>
+      h(IconifyIcon, {
+        icon: 'lucide:trash-2',
+        class: 'size-4',
+        style: { color: 'hsl(var(--destructive))' },
+      }),
+    disabled: props.busy || !capabilities.value?.delete_record,
+    props: { style: { color: 'hsl(var(--destructive))' } },
+  },
+]);
+
+function handleMobileMore(key: string) {
+  if (key === 'check-files') {
+    emit('checkFiles');
+    return;
+  }
+  if (key === 'delete-record') {
+    emit('deleteRecord');
+  }
+}
 </script>
 
 <template>
@@ -94,7 +127,23 @@ const sourcePath = computed(() =>
           返回列表
         </NButton>
         <span class="mobile-detail-title">识别详情</span>
-        <span class="mobile-detail-spacer"></span>
+        <NDropdown
+          trigger="click"
+          placement="bottom-end"
+          :options="mobileMoreOptions"
+          @select="handleMobileMore"
+        >
+          <NButton
+            quaternary
+            size="small"
+            class="mobile-detail-more"
+            aria-label="更多记录操作"
+          >
+            <template #icon>
+              <IconifyIcon icon="lucide:ellipsis-vertical" class="size-4" />
+            </template>
+          </NButton>
+        </NDropdown>
       </div>
 
       <header class="detail-head">
@@ -156,6 +205,7 @@ const sourcePath = computed(() =>
               手动识别
             </NButton>
             <NButton
+              class="action-delete"
               size="small"
               quaternary
               type="error"
@@ -482,7 +532,8 @@ const sourcePath = computed(() =>
   position: sticky;
   top: 0;
   z-index: 5;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 6px 10px;
   background: hsl(var(--card) / 96%);
@@ -496,8 +547,10 @@ const sourcePath = computed(() =>
   color: hsl(var(--muted-foreground));
 }
 
-.mobile-detail-spacer {
-  width: 76px;
+.mobile-detail-more {
+  justify-self: end;
+  min-width: 40px;
+  min-height: 40px;
 }
 
 @media (max-width: 768px) {
@@ -528,7 +581,12 @@ const sourcePath = computed(() =>
   }
 
   .detail-actions :deep(.n-button) {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+
+  .detail-actions .action-delete {
+    display: none;
   }
 
   .path-hint {

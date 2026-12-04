@@ -195,7 +195,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="settings-page p-4 lg:p-6">
+  <div class="settings-page p-4">
     <PageHeader
       title="基础设置"
       subtitle="集中管理运行环境、媒体识别与自动化任务"

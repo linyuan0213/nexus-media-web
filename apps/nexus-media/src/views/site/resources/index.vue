@@ -18,6 +18,7 @@ import { nameTestApi } from '#/api/modules/media';
 import { getSiteFaviconsApi, getSiteResourcesApi } from '#/api/modules/site';
 import EmptyState from '#/components/empty/EmptyState.vue';
 import IdentifyResult from '#/components/media/IdentifyResult.vue';
+import PageHeader from '#/components/page/PageHeader.vue';
 import { useDownloadEventStream } from '#/composables/useDownloadEventStream';
 import { useAppNotification } from '#/utils/notify';
 
@@ -323,34 +324,30 @@ onUnmounted(() => {
 
     <!-- 资源列表 -->
     <template v-else>
-      <div class="header-row" :style="{ borderColor: 'hsl(var(--border))' }">
-        <div class="header-title-group">
+      <PageHeader
+        :title="selectedSite.display_name || selectedSite.name"
+        subtitle="资源列表"
+      >
+        <template #title-prefix>
           <NButton
             size="small"
             quaternary
             class="back-button"
+            aria-label="返回站点列表"
+            title="返回站点列表"
             @click="backToSites"
           >
             <template #icon>
               <IconifyIcon icon="lucide:arrow-left" class="h-4 w-4" />
             </template>
           </NButton>
-          <h1 class="page-title" :style="{ color: 'hsl(var(--foreground))' }">
-            {{ selectedSite.display_name || selectedSite.name }}
-          </h1>
-          <span
-            class="page-subtitle"
-            :style="{ color: 'hsl(var(--muted-foreground))' }"
-            >资源列表</span
-          >
-        </div>
-
-        <div class="toolbar-actions">
-          <NButton size="small" @click="() => fetchData()">
+        </template>
+        <template #actions>
+          <NButton @click="() => fetchData()">
             <template #icon>
               <IconifyIcon icon="lucide:refresh-cw" class="h-4 w-4" />
             </template>
-            <span class="hidden sm:inline">刷新</span>
+            刷新
           </NButton>
 
           <!-- 视图切换 -->
@@ -400,8 +397,8 @@ onUnmounted(() => {
               <IconifyIcon icon="lucide:list" class="h-4 w-4" />
             </button>
           </div>
-        </div>
-      </div>
+        </template>
+      </PageHeader>
 
       <!-- 搜索栏 -->
       <div
@@ -531,50 +528,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.header-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 0.75rem;
-  margin-bottom: 0.875rem;
-  border-bottom: 1px solid;
-}
-
-.header-title-group {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  min-width: 0;
-}
-
-.back-button {
-  flex-shrink: 0;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.page-subtitle {
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
-.toolbar-actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
 .view-toggle {
   display: inline-flex;
   gap: 0.125rem;
-  padding: 0.25rem;
+  padding: 0.125rem;
   border: 1px solid;
   border-radius: var(--radius);
 }
@@ -583,8 +540,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
   cursor: pointer;
   border: none;
@@ -649,23 +606,15 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
-  .header-row {
-    flex-direction: column;
-    gap: 0.5rem;
-    align-items: flex-start;
-    margin-bottom: 0.625rem;
-  }
-
-  .toolbar-actions {
-    width: 100%;
-  }
-
-  .toolbar-actions > *:not(.view-toggle) {
-    flex: 1 1 auto;
-  }
-
   .view-toggle {
+    height: 2.25rem;
+    padding: 0.25rem;
     margin-left: auto;
+  }
+
+  .view-toggle-btn {
+    width: 1.75rem;
+    height: 1.75rem;
   }
 
   .search-row {

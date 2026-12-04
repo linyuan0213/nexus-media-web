@@ -77,33 +77,39 @@ function trendColor(type?: TrafficTrend['type']) {
       />
     </div>
 
-    <!-- 上传/下载各占一行，增量徽标与数值同行，避免撑高卡片 -->
-    <div class="space-y-1">
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="text-xs" style="color: var(--tblr-text-muted)">上传</span>
-        <span class="traffic-value">
-          <span
-            v-if="uploadTrend"
-            class="traffic-delta"
-            :style="{ color: trendColor(uploadTrend.type) }"
-            >{{ uploadTrend.text }}</span
-          >
-          <span class="arrow-up">↑</span>
-          {{ upload }}
-        </span>
+    <!-- 上传/下载各占两行：标签 + 数值，增量单独一行，避免窄卡片截断 -->
+    <div class="traffic-rows">
+      <div class="traffic-block">
+        <div class="traffic-line">
+          <span class="traffic-label">上传</span>
+          <span class="traffic-value" :title="upload">
+            <span class="arrow-up">↑</span>
+            {{ upload }}
+          </span>
+        </div>
+        <span
+          v-if="uploadTrend"
+          class="traffic-delta"
+          :style="{ color: trendColor(uploadTrend.type) }"
+          :title="uploadTrend.text"
+          >{{ uploadTrend.text }}</span
+        >
       </div>
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="text-xs" style="color: var(--tblr-text-muted)">下载</span>
-        <span class="traffic-value">
-          <span
-            v-if="downloadTrend"
-            class="traffic-delta"
-            :style="{ color: trendColor(downloadTrend.type) }"
-            >{{ downloadTrend.text }}</span
-          >
-          <span class="arrow-down">↓</span>
-          {{ download }}
-        </span>
+      <div class="traffic-block">
+        <div class="traffic-line">
+          <span class="traffic-label">下载</span>
+          <span class="traffic-value" :title="download">
+            <span class="arrow-down">↓</span>
+            {{ download }}
+          </span>
+        </div>
+        <span
+          v-if="downloadTrend"
+          class="traffic-delta"
+          :style="{ color: trendColor(downloadTrend.type) }"
+          :title="downloadTrend.text"
+          >{{ downloadTrend.text }}</span
+        >
       </div>
     </div>
   </div>
@@ -132,8 +138,32 @@ function trendColor(type?: TrafficTrend['type']) {
   height: 44px;
 }
 
+.traffic-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.traffic-block {
+  min-width: 0;
+}
+
+.traffic-line {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.traffic-label {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--tblr-text-muted);
+  white-space: nowrap;
+}
+
 .traffic-value {
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 0.9375rem;
@@ -145,12 +175,15 @@ function trendColor(type?: TrafficTrend['type']) {
 }
 
 .traffic-delta {
-  display: inline-flex;
-  margin-right: 0.375rem;
+  display: block;
+  margin-top: 0.125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.6875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  vertical-align: 0.0625rem;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .arrow-up {

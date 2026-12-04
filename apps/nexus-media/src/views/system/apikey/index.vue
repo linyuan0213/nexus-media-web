@@ -283,7 +283,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="API Key 管理" subtitle="管理 API 访问密钥及使用记录">
       <template #actions>
         <NButton type="primary" @click="showCreateModal = true">
@@ -442,7 +442,7 @@ onMounted(() => {
       </div>
 
       <!-- 空状态 -->
-      <div v-else class="empty-state">
+      <div v-else class="apikey-empty-state empty-state">
         <div class="empty-icon">
           <IconifyIcon icon="lucide:key" class="size-8" />
         </div>
@@ -577,13 +577,16 @@ onMounted(() => {
       v-model:show="showLogsModal"
       :title="`使用记录 - ${selectedKeyName}`"
       preset="card"
-      class="max-"
+      class="usage-modal"
       :style="{ width: '900px', maxWidth: '95vw' }"
     >
       <NDataTable
+        class="usage-table"
         :columns="logColumns"
         :data="logs"
         :loading="logsLoading"
+        :bordered="false"
+        :scroll-x="680"
         size="small"
         striped
       />

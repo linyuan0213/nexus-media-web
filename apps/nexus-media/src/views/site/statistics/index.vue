@@ -215,6 +215,27 @@ function onResize() {
   screenWidth.value = window.innerWidth;
 }
 
+function getCaptureBackgroundColor(): string {
+  const probe = document.createElement('span');
+  probe.style.color = 'hsl(var(--background))';
+  probe.style.display = 'none';
+  document.body.appendChild(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}
+
+function includeCaptureNode(node: HTMLElement): boolean {
+  if (!(node instanceof HTMLImageElement)) return true;
+  const source = node.currentSrc || node.src;
+  if (!source) return true;
+  const url = new URL(source, window.location.href);
+  return (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.origin === window.location.origin
+  );
+}
+
 async function handleScreenshot() {
   if (!pageRef.value) return;
   capturing.value = true;
@@ -226,9 +247,10 @@ async function handleScreenshot() {
     // html-to-image 按节点完整高度原生渲染（foreignObject），
     // 全页截图且 Naive UI 组件（NTag 等）不失真
     const dataUrl = await toPng(pageRef.value, {
-      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-      backgroundColor: '#ffffff',
+      pixelRatio: 2,
+      backgroundColor: getCaptureBackgroundColor(),
       cacheBust: true,
+      filter: includeCaptureNode,
     });
     const link = document.createElement('a');
     link.href = dataUrl;
@@ -260,13 +282,23 @@ onBeforeUnmount(() => {
     <PageHeader title="站点数据统计">
       <template #actions>
         <NSpace>
-          <NButton size="small" :loading="capturing" @click="handleScreenshot">
+          <NButton
+            type="primary"
+            size="small"
+            :loading="capturing"
+            @click="handleScreenshot"
+          >
             <template #icon>
               <IconifyIcon icon="lucide:camera" class="h-4 w-4" />
             </template>
             截图
           </NButton>
-          <NButton size="small" :loading="refreshing" @click="handleRefresh">
+          <NButton
+            secondary
+            size="small"
+            :loading="refreshing"
+            @click="handleRefresh"
+          >
             <template #icon>
               <IconifyIcon icon="lucide:refresh-cw" class="h-4 w-4" />
             </template>

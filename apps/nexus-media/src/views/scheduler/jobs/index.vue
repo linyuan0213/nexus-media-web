@@ -118,7 +118,7 @@ onMounted(fetchData);
 </script>
 
 <template>
-  <div class="p-4 sm:p-5">
+  <div class="p-4">
     <PageHeader title="调度任务" subtitle="定时任务的调度与执行状态">
       <template #actions>
         <NButton @click="fetchData">
@@ -176,7 +176,7 @@ onMounted(fetchData);
         placeholder="搜索任务名称或 ID"
         clearable
         size="small"
-        class="w-full sm:w-64"
+        class="job-search"
       >
         <template #prefix>
           <IconifyIcon icon="lucide:search" class="size-4" />
@@ -187,8 +187,7 @@ onMounted(fetchData);
     <NSpin :show="loading" class="mt-4">
       <div
         v-if="filteredJobs.length > 0"
-        class="rounded-lg border overflow-hidden"
-        style="background: hsl(var(--card)); border-color: hsl(var(--border))"
+        class="job-table rounded-lg border overflow-hidden"
       >
         <!-- 表头 -->
         <div class="job-row job-head">
@@ -383,6 +382,17 @@ onMounted(fetchData);
   min-width: 0;
 }
 
+.job-search {
+  flex: 0 0 15rem;
+  width: 15rem !important;
+  max-width: 100%;
+}
+
+.job-table {
+  background: hsl(var(--card));
+  border-color: hsl(var(--border));
+}
+
 .job-actions {
   display: flex;
   gap: 0.25rem;
@@ -400,6 +410,11 @@ onMounted(fetchData);
 @media (max-width: 900px) {
   .job-head {
     display: none;
+  }
+
+  .job-search {
+    flex-basis: 100%;
+    width: 100% !important;
   }
 
   .job-row {

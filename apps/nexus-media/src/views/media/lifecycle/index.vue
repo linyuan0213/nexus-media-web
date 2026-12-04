@@ -143,7 +143,7 @@ const lifecyclePhases = [
 function formatSourceProvider(value?: null | string) {
   const key = String(value || '').trim();
   if (!key) return '未知来源';
-  if (key === 'content_id') return '番号识别';
+  if (key === 'content_id') return '内容编号';
   return key.toUpperCase();
 }
 
@@ -1768,7 +1768,7 @@ watch(
       <div class="identify-search">
         <NInput
           v-model:value="identifyKeyword"
-          placeholder="输入标题或番号"
+          placeholder="输入标题或关键词"
           @keyup.enter="searchIdentify"
         />
         <NButton :loading="identifyLoading" @click="searchIdentify">
@@ -3406,7 +3406,7 @@ watch(
 @media (max-width: 768px) {
   .lifecycle-page {
     gap: 1rem;
-    padding: 12px;
+    padding: 1rem;
   }
 
   .lifecycle-heading {

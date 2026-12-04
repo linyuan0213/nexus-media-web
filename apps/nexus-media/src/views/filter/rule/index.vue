@@ -93,7 +93,7 @@ onMounted(fetchData);
 </script>
 
 <template>
-  <div class="p-5" style="background: hsl(var(--background))">
+  <div class="p-4" style="background: hsl(var(--background))">
     <PageHeader title="过滤规则" subtitle="管理资源过滤规则组">
       <template #actions>
         <div class="flex flex-wrap items-center gap-3">

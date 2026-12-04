@@ -13,9 +13,14 @@ const hasSubtitle = computed(() => !!props.subtitle);
 
 <template>
   <div class="page-header">
-    <div>
-      <h2 class="page-header-title">{{ title }}</h2>
-      <div v-if="hasSubtitle" class="page-header-subtitle">{{ subtitle }}</div>
+    <div class="page-header-heading">
+      <slot name="title-prefix"></slot>
+      <div class="page-header-title-text">
+        <h2 class="page-header-title">{{ title }}</h2>
+        <div v-if="hasSubtitle" class="page-header-subtitle">
+          {{ subtitle }}
+        </div>
+      </div>
     </div>
     <div class="page-header-actions">
       <slot name="actions"></slot>
@@ -31,6 +36,17 @@ const hasSubtitle = computed(() => !!props.subtitle);
   align-items: flex-start;
   justify-content: space-between;
   margin-bottom: 1rem;
+}
+
+.page-header-heading {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.page-header-title-text {
+  min-width: 0;
 }
 
 .page-header-title {
@@ -53,6 +69,20 @@ const hasSubtitle = computed(() => !!props.subtitle);
   align-items: center;
 }
 
+.page-header-actions :deep(.n-button) {
+  --n-height: 1.75rem !important;
+  --n-padding: 0 0.625rem !important;
+  --n-icon-size: 1rem !important;
+
+  font-size: 0.875rem;
+}
+
+.page-header-actions
+  :deep(.n-button:has(.n-icon-slot):not(:has(.n-button__content))) {
+  width: 1.75rem;
+  padding: 0;
+}
+
 @media (max-width: 640px) {
   .page-header {
     flex-direction: column;
@@ -62,7 +92,7 @@ const hasSubtitle = computed(() => !!props.subtitle);
     margin-bottom: 1rem;
   }
 
-  .page-header > div:first-child {
+  .page-header-heading {
     flex: none;
     width: 100%;
     min-width: 0;

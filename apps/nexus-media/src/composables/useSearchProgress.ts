@@ -9,6 +9,7 @@ export function useSearchProgress() {
   const pct = ref(0);
   const text = ref('');
   const sites = ref<SiteSearchStatus[]>([]);
+  const target = ref<null | Record<string, any>>(null);
   const aborter = ref<AbortController | null>(null);
 
   function stop() {
@@ -23,6 +24,7 @@ export function useSearchProgress() {
     pct.value = 0;
     text.value = '正在处理...';
     sites.value = [];
+    target.value = null;
     const ctrl = new AbortController();
     aborter.value = ctrl;
     let settled = false;
@@ -40,11 +42,15 @@ export function useSearchProgress() {
           newPct: number,
           newText: string,
           newSites?: SiteSearchStatus[],
+          newTarget?: Record<string, any>,
         ) => {
           pct.value = Math.min(newPct, 100);
           if (newText) text.value = newText;
           if (Array.isArray(newSites) && newSites.length > 0) {
             sites.value = newSites;
+          }
+          if (newTarget && Object.keys(newTarget).length > 0) {
+            target.value = newTarget;
           }
           if (pct.value >= 100) {
             settle();
@@ -61,5 +67,5 @@ export function useSearchProgress() {
     });
   }
 
-  return { pct, text, sites, start, stop };
+  return { pct, text, sites, target, start, stop };
 }

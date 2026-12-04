@@ -149,6 +149,29 @@ const featureSwitches = computed(() => {
 
 const isNewSite = computed(() => !props.site?.id);
 
+const fingerprintSourceOptions = computed(() => {
+  const options = [
+    {
+      label: '节点基线（推荐）',
+      value: 'native',
+    },
+    {
+      label: '我的浏览器指纹',
+      value: 'user',
+    },
+    {
+      label: '固定画像（管理员）',
+      value: 'fixed',
+    },
+  ];
+  return options;
+});
+
+const fingerprintOnIncompatibleOptions = [
+  { label: '回退节点基线', value: 'fallback_native' },
+  { label: '拒绝使用浏览器', value: 'reject' },
+];
+
 const definitionOptions = computed(() => {
   return props.definitions.map((d) => ({
     label: `${d.name} · ${d.domain.replace(/^https?:\/\//, '')}`,
@@ -358,6 +381,17 @@ function parseSiteToForm(item: SiteItem): SiteForm {
     unread_msg_notify: !!parsedNote?.message,
     chrome: !!parsedNote?.chrome,
     browser_persistent: !!parsedNote?.browser_persistent,
+    fingerprint_source:
+      parsedNote?.fingerprint_source === 'user' ||
+      parsedNote?.fingerprint_source === 'fixed'
+        ? parsedNote.fingerprint_source
+        : 'native',
+    fingerprint_profile_id: parsedNote?.fingerprint_profile_id || '',
+    fingerprint_allow_simulated: !!parsedNote?.fingerprint_allow_simulated,
+    fingerprint_on_incompatible:
+      parsedNote?.fingerprint_on_incompatible === 'reject'
+        ? 'reject'
+        : 'fallback_native',
     proxy: !!parsedNote?.proxy,
     subtitle: !!parsedNote?.subtitle,
     tag: !!parsedNote?.tag,
@@ -379,6 +413,11 @@ function buildNote(form: SiteForm): string {
   if (form.headers) note.headers = form.headers;
   note.chrome = form.chrome;
   note.browser_persistent = form.browser_persistent;
+  note.fingerprint_source = form.fingerprint_source;
+  note.fingerprint_allow_simulated = form.fingerprint_allow_simulated;
+  note.fingerprint_on_incompatible = form.fingerprint_on_incompatible;
+  note.fingerprint_profile_id =
+    form.fingerprint_source === 'fixed' ? form.fingerprint_profile_id : '';
   note.proxy = form.proxy;
   note.message = form.unread_msg_notify;
   note.subtitle = form.subtitle;
@@ -424,6 +463,11 @@ function buildSavePayload(form: SiteForm): any {
     bearer_token: form.bearer_token,
     headers: form.headers,
     note: buildNote(form),
+    fingerprint_source: form.fingerprint_source,
+    fingerprint_profile_id:
+      form.fingerprint_source === 'fixed' ? form.fingerprint_profile_id : '',
+    fingerprint_allow_simulated: form.fingerprint_allow_simulated,
+    fingerprint_on_incompatible: form.fingerprint_on_incompatible,
     include: uses.join(''),
     rss_enable: form.rss_enable,
     brush_enable: form.brush_enable,
@@ -762,6 +806,70 @@ defineExpose({
                 />
               </div>
             </div>
+            <NCollapse
+              class="fingerprint-policy"
+              :default-expanded-names="site.chrome ? ['fingerprint'] : []"
+            >
+              <NCollapseItem title="指纹策略" name="fingerprint">
+                <div class="form-hint">
+                  <IconifyIcon icon="lucide:info" class="h-3 w-3" />
+                  <span
+                    >默认使用 Chrome
+                    节点基线，身份最自洽。选择“我的浏览器指纹”时仅使用当前提交用户自己的画像；平台不一致时按下方策略回退或拒绝，不会全局套用最后一次提交。</span
+                  >
+                </div>
+                <div class="form-grid-2">
+                  <NFormItem label="指纹来源">
+                    <NSelect
+                      :value="site.fingerprint_source"
+                      :options="fingerprintSourceOptions"
+                      :disabled="!site.chrome"
+                      @update:value="
+                        (v) => updateField('fingerprint_source', v)
+                      "
+                    />
+                  </NFormItem>
+                  <NFormItem label="允许模拟">
+                    <NSwitch
+                      :value="site.fingerprint_allow_simulated"
+                      :disabled="
+                        !site.chrome || site.fingerprint_source === 'native'
+                      "
+                      @update:value="
+                        (v) => updateField('fingerprint_allow_simulated', v)
+                      "
+                    />
+                  </NFormItem>
+                </div>
+                <NFormItem
+                  v-if="site.fingerprint_source === 'fixed'"
+                  label="固定画像 ID"
+                >
+                  <NInput
+                    :value="site.fingerprint_profile_id"
+                    placeholder="例如 node-linux-x86_64-155-xxxxxxxx"
+                    :disabled="!site.chrome"
+                    @update:value="
+                      (v) => updateField('fingerprint_profile_id', v)
+                    "
+                  />
+                </NFormItem>
+                <NFormItem label="不匹配策略">
+                  <NSelect
+                    :value="site.fingerprint_on_incompatible"
+                    :options="fingerprintOnIncompatibleOptions"
+                    :disabled="
+                      !site.chrome ||
+                      site.fingerprint_source === 'native' ||
+                      site.fingerprint_allow_simulated
+                    "
+                    @update:value="
+                      (v) => updateField('fingerprint_on_incompatible', v)
+                    "
+                  />
+                </NFormItem>
+              </NCollapseItem>
+            </NCollapse>
           </div>
         </NTabPane>
 
@@ -852,6 +960,10 @@ defineExpose({
 
 .auth-advanced {
   margin-top: 0.5rem;
+}
+
+.fingerprint-policy {
+  margin-top: 0.75rem;
 }
 
 .auth-advanced :deep(.n-collapse-item__header) {

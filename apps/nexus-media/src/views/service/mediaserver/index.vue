@@ -172,7 +172,7 @@ onMounted(fetchData);
 
 <style scoped>
 .mediaserver-page {
-  padding: 20px;
+  padding: 1rem;
   background: hsl(var(--background));
 }
 

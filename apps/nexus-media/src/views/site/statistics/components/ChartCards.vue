@@ -5,8 +5,9 @@ import { IconifyIcon } from '@vben/icons';
 
 import { NButton, NCard, NEmpty, NPopover, NSelect, NTag } from 'naive-ui';
 
+import { useChartTheme } from '#/composables/useChartTheme';
 import { type StatisticsItem, useSiteStats } from '#/composables/useSiteStats';
-import { CHART_PALETTE } from '#/constants/chartColors';
+import { siteColor } from '#/constants/chartColors';
 
 import SiteDailyLineChart from './SiteDailyLineChart.vue';
 import SiteHistoryTrendChart from './SiteHistoryTrendChart.vue';
@@ -34,6 +35,7 @@ const emit = defineEmits<{
 }>();
 
 const { parseSize } = useSiteStats();
+const { isDark } = useChartTheme();
 
 /** 站点联动选中项，空串表示未筛选 */
 const selectedSite = ref('');
@@ -81,18 +83,12 @@ function onSelectSite(site: string) {
 const BAR_TOP_N = 12;
 const PIE_TOP_N = 8;
 
-/** 全局站点颜色映射：按总流量排名分配，保证同一站点在所有图表中颜色一致 */
+/** 全局站点颜色映射：由站点名稳定生成，不随排名/日期变化 */
 const siteColorMap = computed(() => {
-  const ranked = props.statistics
-    .map((i) => ({
-      name: i.site_name,
-      total: parseSize(i.upload) + parseSize(i.download),
-    }))
-    .toSorted((a, b) => b.total - a.total);
   const map: Record<string, string> = {};
-  ranked.forEach((s, i) => {
-    map[s.name] = CHART_PALETTE[i % CHART_PALETTE.length]!;
-  });
+  for (const item of props.statistics) {
+    map[item.site_name] = siteColor(item.site_name, isDark.value);
+  }
   return map;
 });
 

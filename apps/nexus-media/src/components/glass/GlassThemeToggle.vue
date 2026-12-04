@@ -18,7 +18,7 @@ const { glassTheme, toggleGlassTheme } = useGlassTheme();
         class="glass-theme-toggle"
         :class="{ 'is-active': glassTheme }"
         :aria-pressed="glassTheme"
-        :aria-label="glassTheme ? '切换回标准主题' : '启用毛玻璃主题'"
+        :aria-label="glassTheme ? '切换回标准主题' : '启用玻璃主题'"
         data-glass-theme-toggle
         @click="toggleGlassTheme"
       >
@@ -30,7 +30,7 @@ const { glassTheme, toggleGlassTheme } = useGlassTheme();
         </template>
       </NButton>
     </template>
-    {{ glassTheme ? '切换回标准主题' : '启用毛玻璃主题' }}
+    {{ glassTheme ? '切换回标准主题' : '启用玻璃主题' }}
   </NTooltip>
 </template>
 

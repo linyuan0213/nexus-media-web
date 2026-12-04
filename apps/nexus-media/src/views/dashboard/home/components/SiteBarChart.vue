@@ -29,13 +29,14 @@ function formatBytes(val: number): string {
 function buildOption() {
   const uploadColor = 'hsl(24, 95%, 55%)';
   const downloadColor = 'hsl(210, 80%, 55%)';
+  const narrow = window.innerWidth < 640;
 
   return {
     grid: {
       bottom: 24,
       containLabel: true,
       left: 12,
-      right: 12,
+      right: narrow ? 16 : 24,
       top: 40,
     },
     legend: {
@@ -46,7 +47,7 @@ function buildOption() {
     series: [
       {
         barGap: '20%',
-        barMaxWidth: 28,
+        barMaxWidth: narrow ? 14 : 28,
         data: props.uploadData,
         emphasis: { itemStyle: { color: uploadColor } },
         itemStyle: {
@@ -66,16 +67,17 @@ function buildOption() {
         label: {
           formatter: (p: any) => formatBytes(p.value as number),
           position: 'top' as const,
-          show: true,
+          show: !narrow,
           color: mutedColor.value,
           fontSize: 10,
         },
+        labelLayout: { hideOverlap: true },
         name: '上传',
         type: 'bar',
       },
       {
         barGap: '20%',
-        barMaxWidth: 28,
+        barMaxWidth: narrow ? 14 : 28,
         data: props.downloadData,
         emphasis: { itemStyle: { color: downloadColor } },
         itemStyle: {
@@ -95,10 +97,11 @@ function buildOption() {
         label: {
           formatter: (p: any) => formatBytes(p.value as number),
           position: 'top' as const,
-          show: true,
+          show: !narrow,
           color: mutedColor.value,
           fontSize: 10,
         },
+        labelLayout: { hideOverlap: true },
         name: '下载',
         type: 'bar',
       },
@@ -119,7 +122,15 @@ function buildOption() {
       trigger: 'axis',
     },
     xAxis: {
-      axisLabel: { color: mutedColor.value },
+      axisLabel: {
+        color: mutedColor.value,
+        fontSize: narrow ? 10 : 12,
+        hideOverlap: true,
+        interval: 0,
+        overflow: 'truncate' as const,
+        rotate: narrow ? 30 : 0,
+        width: 72,
+      },
       axisLine: { show: false },
       axisTick: { show: false },
       data: props.labels,

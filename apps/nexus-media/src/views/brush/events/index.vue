@@ -126,10 +126,11 @@ onMounted(async () => {
   <div class="page-root">
     <PageHeader title="事件日志" subtitle="记录进种、删种、停种的触发原因">
       <template #actions>
-        <NButton text size="small" @click="fetchEvents">
+        <NButton size="small" :loading="loading" @click="fetchEvents">
           <template #icon>
-            <IconifyIcon icon="lucide:refresh-cw" class="size-3.5" />
+            <IconifyIcon icon="lucide:refresh-cw" class="h-4 w-4" />
           </template>
+          刷新
         </NButton>
       </template>
     </PageHeader>

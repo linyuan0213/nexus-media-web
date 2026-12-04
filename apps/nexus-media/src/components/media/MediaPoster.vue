@@ -5,7 +5,7 @@
  * 所有媒体卡片只通过这里处理：内容画像展示变换 → 图片代理 → 海报位置 → 懒加载/失败回退。
  * 消息通知的模糊由后端 message transformer 处理，组件不读取消息模糊配置。
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 
 import { fallbackImage } from '#/utils/image';
 import {
@@ -15,6 +15,8 @@ import {
 
 interface Props {
   alt?: string;
+  contentCategory?: string;
+  contentId?: string;
   contentProfile?: null | string;
   fallback?: string;
   fit?: 'contain' | 'cover';
@@ -26,6 +28,8 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   alt: '',
+  contentCategory: '',
+  contentId: '',
   contentProfile: '',
   fallback: '',
   fit: 'cover',
@@ -41,9 +45,7 @@ function bumpRevision() {
   revision.value += 1;
 }
 
-onMounted(() => {
-  window.addEventListener('nexus:content-profile-image-updated', bumpRevision);
-});
+window.addEventListener('nexus:content-profile-image-updated', bumpRevision);
 
 onUnmounted(() => {
   window.removeEventListener(
@@ -53,7 +55,12 @@ onUnmounted(() => {
 });
 
 watch(
-  () => [props.src, props.contentProfile],
+  () => [
+    props.src,
+    props.contentProfile,
+    props.contentId,
+    props.contentCategory,
+  ],
   () => {
     failed.value = false;
   },
@@ -62,7 +69,10 @@ watch(
 const resolved = computed(() => {
   revision.value;
   if (failed.value || !props.src) return props.fallback || fallbackImage;
-  return resolveMediaPoster(props.src, props.contentProfile);
+  return resolveMediaPoster(props.src, props.contentProfile, {
+    category: props.contentCategory,
+    contentId: props.contentId,
+  });
 });
 
 const objectPosition = computed(
