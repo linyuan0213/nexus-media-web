@@ -83,11 +83,22 @@ const passwordVisible = ref<Record<string, boolean>>({});
 function togglePassword(fieldKey: string) {
   passwordVisible.value[fieldKey] = !passwordVisible.value[fieldKey];
 }
+const DIR_TYPE_ALIASES: Record<string, string> = {
+  电影: 'movie',
+  电视剧: 'tv',
+  动漫: 'anime',
+};
+
+function normalizeDirType(type?: string): string {
+  const value = String(type || '').trim();
+  return DIR_TYPE_ALIASES[value] || value;
+}
+
 const dirTypeOptions = computed(() => [
   { label: '全部', value: '' },
-  { label: '电影', value: '电影' },
-  { label: '电视剧', value: '电视剧' },
-  { label: '动漫', value: '动漫' },
+  { label: '电影', value: 'movie' },
+  { label: '电视剧', value: 'tv' },
+  { label: '动漫', value: 'anime' },
   ...getContentProfileOptions(),
 ]);
 
@@ -204,7 +215,10 @@ function handleEdit(item: DownloaderItem) {
   };
   editingDirs.value =
     item.download_dir && item.download_dir.length > 0
-      ? [...item.download_dir]
+      ? item.download_dir.map((dir: any) => ({
+          ...dir,
+          type: normalizeDirType(dir.type),
+        }))
       : [
           {
             type: '',

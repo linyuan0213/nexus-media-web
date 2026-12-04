@@ -417,6 +417,21 @@ async function fetchCatalog(source: MarketSource) {
   return entries;
 }
 
+async function loadSourceCatalog(
+  source: MarketSource,
+  forceSynced = false,
+): Promise<RemoteItem[]> {
+  try {
+    const entries = await fetchCatalog(source);
+    // 后端目录未同步时接口返回空数组而不是错误；空目录按冷缓存处理。
+    if (entries.length > 0 || forceSynced) return entries;
+  } catch {
+    // 目录缺失/源异常时回退到同步当前源。
+  }
+  const ok = await doSync(source.source_id);
+  return ok ? await fetchCatalog(source).catch(() => []) : [];
+}
+
 async function loadAllSources(forceSync = false) {
   const targets = sources.value.filter((s) => s.enabled);
   const list = targets.length > 0 ? targets : [...sources.value];
@@ -429,16 +444,20 @@ async function loadAllSources(forceSync = false) {
     if (forceSync) {
       await Promise.all(list.map((s) => doSync(s.source_id)));
     }
-    const catalogs = await Promise.all(
-      list.map((s) => fetchCatalog(s).catch(() => [] as RemoteItem[])),
+    remoteList.value = [];
+    // 按源渐进追加，不再等所有远程详情加载完才渲染本地/已安装插件。
+    await Promise.all(
+      list.map(async (s) => {
+        const entries = await loadSourceCatalog(s, forceSync);
+        remoteList.value = [...remoteList.value, ...entries];
+      }),
     );
-    remoteList.value = catalogs.flat();
   } finally {
     loading.value = false;
   }
 }
 
-async function fetchSources(preferId?: string) {
+async function fetchSources(preferId?: string, forceSync = false) {
   try {
     const payload = (await getMarketSourcesApi()) as { items?: MarketSource[] };
     const items = payload?.items ?? [];
@@ -448,7 +467,7 @@ async function fetchSources(preferId?: string) {
       items.find((s) => s.enabled)?.source_id ??
       items[0]?.source_id ??
       '';
-    await loadAllSources(true);
+    await loadAllSources(forceSync);
   } catch (error: any) {
     notification.error('获取市场源失败', {
       description: error?.message ?? String(error),
@@ -762,141 +781,142 @@ onMounted(async () => {
       部分市场源上次同步失败，可点击同步按钮或在市场源管理中查看详情
     </NAlert>
 
-    <NSpin :show="loading || syncing">
-      <div
-        v-if="filteredPlugins.length > 0"
-        class="plugin-grid plugin-grid--entries"
+    <div v-if="loading && displayList.length === 0" class="market-loading">
+      <NSpin size="small" />
+    </div>
+    <div
+      v-else-if="filteredPlugins.length > 0"
+      class="plugin-grid plugin-grid--entries"
+    >
+      <PluginCard
+        v-for="item in filteredPlugins"
+        :key="item.key"
+        class="plugin-entry-card market-card"
+        :class="{ 'is-update-available': stateOf(item).updatable }"
+        interactive
+        :active="stateOf(item).installed"
+        :title="item.info?.name ?? item.id"
+        :icon="item.info?.icon"
+        :version="item.info?.version ?? ''"
+        :description="item.info?.description"
+        :source="sourceToneOf(item)"
+        :source-label="sourceLabelOf(item)"
+        :meta="categoryLabel(item.info?.category)"
       >
-        <PluginCard
-          v-for="item in filteredPlugins"
-          :key="item.key"
-          class="plugin-entry-card market-card"
-          :class="{ 'is-update-available': stateOf(item).updatable }"
-          interactive
-          :active="stateOf(item).installed"
-          :title="item.info?.name ?? item.id"
-          :icon="item.info?.icon"
-          :version="item.info?.version ?? ''"
-          :description="item.info?.description"
-          :source="sourceToneOf(item)"
-          :source-label="sourceLabelOf(item)"
-          :meta="categoryLabel(item.info?.category)"
-        >
-          <template #status>
-            <PluginBadge
-              :tone="
-                stateOf(item).updatable
-                  ? 'warning'
-                  : stateOf(item).installed
-                    ? 'success'
-                    : 'neutral'
-              "
-              :icon="
-                stateOf(item).updatable
-                  ? 'lucide:refresh-cw'
-                  : stateOf(item).installed
-                    ? 'lucide:circle-check'
-                    : 'lucide:package-plus'
-              "
-            >
-              {{
-                stateOf(item).updatable
-                  ? '可更新'
-                  : stateOf(item).installed
-                    ? '已安装'
-                    : '可安装'
-              }}
-            </PluginBadge>
-          </template>
-
-          <template #tags>
-            <span
-              v-for="chip in tagChips(item)"
-              :key="chip.key"
-              class="plugin-tag"
-            >
-              {{ chip.text }}
-            </span>
-          </template>
-
-          <template #footer>
-            <span
-              class="market-author"
-              :title="item.info?.author || item.info?.license || '未知作者'"
-            >
-              <IconifyIcon icon="lucide:user-round" />
-              <span>{{
-                item.info?.author || item.info?.license || '未知作者'
-              }}</span>
-            </span>
-            <div class="plugin-card__actions">
-              <NButton
-                v-if="!stateOf(item).installed && !item.remote"
-                size="tiny"
-                type="primary"
-                @click="handleLocalInstall(item)"
-              >
-                <template #icon>
-                  <IconifyIcon icon="lucide:plus" />
-                </template>
-                安装
-              </NButton>
-              <NButton
-                v-else-if="!stateOf(item).installed"
-                size="tiny"
-                type="primary"
-                @click="openInstall(item)"
-              >
-                <template #icon>
-                  <IconifyIcon icon="lucide:download" />
-                </template>
-                安装
-              </NButton>
-              <NButton
-                v-else-if="stateOf(item).updatable"
-                size="tiny"
-                type="warning"
-                secondary
-                @click="handleUpdate(item)"
-              >
-                <template #icon>
-                  <IconifyIcon icon="lucide:refresh-cw" />
-                </template>
-                更新至 {{ stateOf(item).targetVersion }}
-              </NButton>
-              <span v-else class="market-installed-state">
-                <IconifyIcon icon="lucide:circle-check" />
-                v{{ localPool[item.id]?.version }} 已安装
-              </span>
-            </div>
-          </template>
-        </PluginCard>
-      </div>
-
-      <PluginState
-        v-else
-        title="没有符合条件的插件"
-        description="调整关键词或清除筛选，查看其他可用扩展。"
-      >
-        <template #actions>
-          <NButton
-            quaternary
-            size="small"
-            @click="
-              searchQuery = '';
-              categoryFilter = 'all';
-              stateFilter = 'all';
-              sourceFilter = 'all';
+        <template #status>
+          <PluginBadge
+            :tone="
+              stateOf(item).updatable
+                ? 'warning'
+                : stateOf(item).installed
+                  ? 'success'
+                  : 'neutral'
+            "
+            :icon="
+              stateOf(item).updatable
+                ? 'lucide:refresh-cw'
+                : stateOf(item).installed
+                  ? 'lucide:circle-check'
+                  : 'lucide:package-plus'
             "
           >
-            <template #icon>
-              <IconifyIcon icon="lucide:filter-x" />
-            </template>
-            清除筛选
-          </NButton>
+            {{
+              stateOf(item).updatable
+                ? '可更新'
+                : stateOf(item).installed
+                  ? '已安装'
+                  : '可安装'
+            }}
+          </PluginBadge>
         </template>
-      </PluginState>
-    </NSpin>
+
+        <template #tags>
+          <span
+            v-for="chip in tagChips(item)"
+            :key="chip.key"
+            class="plugin-tag"
+          >
+            {{ chip.text }}
+          </span>
+        </template>
+
+        <template #footer>
+          <span
+            class="market-author"
+            :title="item.info?.author || item.info?.license || '未知作者'"
+          >
+            <IconifyIcon icon="lucide:user-round" />
+            <span>{{
+              item.info?.author || item.info?.license || '未知作者'
+            }}</span>
+          </span>
+          <div class="plugin-card__actions">
+            <NButton
+              v-if="!stateOf(item).installed && !item.remote"
+              size="tiny"
+              type="primary"
+              @click="handleLocalInstall(item)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:plus" />
+              </template>
+              安装
+            </NButton>
+            <NButton
+              v-else-if="!stateOf(item).installed"
+              size="tiny"
+              type="primary"
+              @click="openInstall(item)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:download" />
+              </template>
+              安装
+            </NButton>
+            <NButton
+              v-else-if="stateOf(item).updatable"
+              size="tiny"
+              type="warning"
+              secondary
+              @click="handleUpdate(item)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:refresh-cw" />
+              </template>
+              更新至 {{ stateOf(item).targetVersion }}
+            </NButton>
+            <span v-else class="market-installed-state">
+              <IconifyIcon icon="lucide:circle-check" />
+              v{{ localPool[item.id]?.version }} 已安装
+            </span>
+          </div>
+        </template>
+      </PluginCard>
+    </div>
+
+    <PluginState
+      v-else
+      title="没有符合条件的插件"
+      description="调整关键词或清除筛选，查看其他可用扩展。"
+    >
+      <template #actions>
+        <NButton
+          quaternary
+          size="small"
+          @click="
+            searchQuery = '';
+            categoryFilter = 'all';
+            stateFilter = 'all';
+            sourceFilter = 'all';
+          "
+        >
+          <template #icon>
+            <IconifyIcon icon="lucide:filter-x" />
+          </template>
+          清除筛选
+        </NButton>
+      </template>
+    </PluginState>
 
     <!-- 市场源管理 -->
     <NModal
@@ -1122,5 +1142,12 @@ onMounted(async () => {
     justify-content: flex-end;
     width: 100%;
   }
+}
+
+.market-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
 }
 </style>

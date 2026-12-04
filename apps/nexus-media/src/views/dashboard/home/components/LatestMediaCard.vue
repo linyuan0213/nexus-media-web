@@ -121,14 +121,15 @@ function openLink(link?: string) {
 }
 
 .latest-name {
-  display: block;
+  display: -webkit-box;
+  min-height: 2.25rem;
   margin-top: 0.375rem;
   overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-line-clamp: 2;
   font-size: 0.75rem;
   line-height: 1.125rem;
   color: var(--tblr-text-muted);
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
 }
 
 @media (max-width: 640px) {

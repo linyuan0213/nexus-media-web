@@ -26,6 +26,7 @@ const failColor = 'hsl(0, 70%, 55%)';
 const avgColor = 'hsl(217, 90%, 58%)';
 
 function buildOption() {
+  const narrow = window.innerWidth < 640;
   const sorted = [...props.data].toSorted(
     (a, b) => Number(b.total || 0) - Number(a.total || 0),
   );
@@ -39,8 +40,8 @@ function buildOption() {
       bottom: 24,
       containLabel: true,
       left: 12,
-      right: 44,
-      top: 40,
+      right: narrow ? 32 : 44,
+      top: 44,
     },
     legend: {
       data: ['成功', '失败', '平均耗时'],
@@ -49,7 +50,7 @@ function buildOption() {
     },
     series: [
       {
-        barMaxWidth: 18,
+        barMaxWidth: narrow ? 10 : 18,
         data: successValues,
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
@@ -69,7 +70,7 @@ function buildOption() {
         type: 'bar',
       },
       {
-        barMaxWidth: 18,
+        barMaxWidth: narrow ? 10 : 18,
         data: failValues,
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
@@ -93,11 +94,12 @@ function buildOption() {
         itemStyle: { color: avgColor },
         label: {
           color: mutedColor.value,
-          fontSize: 10,
+          fontSize: narrow ? 9 : 10,
           formatter: (p: any) => (p.value > 0 ? `${p.value}s` : ''),
           position: 'top' as const,
           show: true,
         },
+        labelLayout: { hideOverlap: true },
         lineStyle: { color: avgColor, width: 2 },
         name: '平均耗时',
         symbol: 'circle' as const,
@@ -141,7 +143,15 @@ function buildOption() {
       trigger: 'axis' as const,
     },
     xAxis: {
-      axisLabel: { color: mutedColor.value, fontSize: 11 },
+      axisLabel: {
+        color: mutedColor.value,
+        fontSize: 11,
+        hideOverlap: true,
+        interval: 0,
+        overflow: 'truncate' as const,
+        rotate: narrow ? 30 : 0,
+        width: 64,
+      },
       axisLine: { show: false },
       axisTick: { show: false },
       data: names,
@@ -152,8 +162,6 @@ function buildOption() {
         axisLabel: { color: mutedColor.value, fontSize: 11 },
         axisLine: { show: false },
         axisTick: { show: false },
-        name: '次数',
-        nameTextStyle: { color: mutedColor.value },
         splitLine: { lineStyle: { color: borderColor.value, type: 'dashed' } },
         type: 'value' as const,
       },
@@ -165,8 +173,6 @@ function buildOption() {
         },
         axisLine: { show: false },
         axisTick: { show: false },
-        name: '耗时',
-        nameTextStyle: { color: mutedColor.value },
         splitLine: { show: false },
         type: 'value' as const,
       },

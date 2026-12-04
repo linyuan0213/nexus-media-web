@@ -44,6 +44,7 @@ interface Props {
   languages?: string[];
   anchorProvider?: string;
   anchorExternalId?: string;
+  contentCategory?: string;
   contentProfile?: string;
   metadataRef?: string;
   detailLink?: string;
@@ -68,6 +69,7 @@ const props = withDefaults(defineProps<Props>(), {
   languages: () => [],
   anchorProvider: '',
   anchorExternalId: '',
+  contentCategory: '',
   contentProfile: '',
   metadataRef: '',
   detailLink: '',
@@ -410,6 +412,8 @@ async function handleConfirmEdit(data: Record<string, any>) {
     >
       <MediaPoster
         :src="poster"
+        :content-category="contentCategory"
+        :content-id="anchorExternalId || String(id)"
         :content-profile="contentProfile"
         class="media-card-poster w-full h-full"
         alt=""
@@ -603,9 +607,9 @@ async function handleConfirmEdit(data: Record<string, any>) {
   z-index: 3;
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  font-size: 10.5px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
   color: hsl(var(--primary-foreground));
@@ -652,10 +656,10 @@ async function handleConfirmEdit(data: Record<string, any>) {
 
 .media-rating-badge {
   display: inline-flex;
-  gap: 3px;
+  gap: 4px;
   align-items: center;
-  height: 20px;
-  font-size: 10.5px;
+  height: 24px;
+  font-size: 12.5px;
   font-weight: 600;
   color: hsl(0deg 0% 100%);
   text-shadow:
@@ -664,8 +668,8 @@ async function handleConfirmEdit(data: Record<string, any>) {
 }
 
 .media-rating-star {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   color: hsl(var(--warning));
   filter: drop-shadow(0 1px 2px hsl(0deg 0% 0% / 55%));
   fill: currentcolor;
@@ -781,8 +785,9 @@ async function handleConfirmEdit(data: Record<string, any>) {
 
 .media-card--search .media-rating-badge {
   height: auto;
-  min-height: 24px;
-  padding: 3px 8px;
+  min-height: 26px;
+  padding: 4px 9px;
+  font-size: 13px;
   color: hsl(var(--primary));
   background: rgb(0 0 0 / 58%);
   border: 1px solid hsl(var(--primary) / 35%);
@@ -791,6 +796,8 @@ async function handleConfirmEdit(data: Record<string, any>) {
 }
 
 .media-card--search .media-rating-star {
+  width: 13px;
+  height: 13px;
   color: hsl(var(--primary));
 }
 

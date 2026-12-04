@@ -4,12 +4,10 @@ import type {
   AdvancedSearchSiteOption,
   AdvancedSearchSourceOption,
   FilterState,
-  GroupItem,
   MediaItem,
   SearchResult,
   SearchResultWithFilter,
   TorrentItem,
-  UniqueGroup,
 } from '#/components/search/types';
 import type { SubscribeConfirmItem } from '#/components/subscribe/SubscribeConfirmModal.vue';
 import type { SubscribeEditItem } from '#/components/subscribe/SubscribeEditModal.vue';
@@ -32,6 +30,7 @@ import {
   getDownloadDirsApi,
   getDownloadSettingsApi,
 } from '#/api/modules/download';
+import { getMediaDetailByRefApi } from '#/api/modules/media';
 import {
   getSiteParseHealthLatestApi,
   getVisibleSitesApi,
@@ -120,7 +119,14 @@ function itemLinks(item: any): Array<{ label: string; url: string }> {
 
 function itemLink(item: any): string {
   if (item?.link) return item.link;
-  if (item?.anchor_provider === 'douban' && item?.douban_id) {
+  const anchorExternal = item?.anchor_external_id || item?.douban_id;
+  if (item?.anchor_provider === 'douban' && anchorExternal) {
+    return `https://movie.douban.com/subject/${anchorExternal}`;
+  }
+  if (item?.anchor_provider === 'bangumi' && anchorExternal) {
+    return `https://bgm.tv/subject/${anchorExternal}`;
+  }
+  if (item?.douban_id) {
     return `https://movie.douban.com/subject/${item.douban_id}`;
   }
   return itemLinks(item)[0]?.url || '';
@@ -418,9 +424,35 @@ const autoMatchInfo = ref<null | {
   year?: string;
 }>(null);
 const autoMatchCandidates = ref<MediaItem[]>([]);
+const routePosterForCurrentSearch = computed(() => {
+  const routeKeyword = String(route.query.s || '').trim();
+  const currentKeyword = keyword.value.trim();
+  if (
+    routeKeyword &&
+    routeKeyword.toUpperCase() !== currentKeyword.toUpperCase()
+  ) {
+    return '';
+  }
+  return String(route.query.poster || '');
+});
+const searchProgressTarget = computed(
+  () =>
+    searchTargetMedia.value ||
+    autoMatchCandidates.value[0] ||
+    mediaResults.value[0] ||
+    null,
+);
 const searchMatchLabel = computed(() => {
   const info = autoMatchInfo.value;
-  if (!info) return '';
+  if (info && info.keyword && info.keyword !== keyword.value.trim()) {
+    return '';
+  }
+  if (!info) {
+    const target = searchProgressTarget.value;
+    if (!target) return '';
+    const suffix = target.year ? `（${target.year}）` : '';
+    return `已匹配：${target.title || keyword.value}${suffix}`;
+  }
   if (info.mode === 'fallback') {
     return `未匹配元数据，按关键词「${info.keyword}」搜索`;
   }
@@ -485,7 +517,7 @@ interface SearchSnapshot {
 }
 
 const SEARCH_SNAPSHOT_KEY = 'nexus:search:snapshot';
-const SEARCH_SNAPSHOT_VERSION = 3;
+const SEARCH_SNAPSHOT_VERSION = 9;
 const SEARCH_SNAPSHOT_TTL = 30 * 60 * 1000;
 
 // 最近一次种子搜索参数，供站点筛选变化时按同一目标重跑
@@ -629,13 +661,32 @@ function trackSearchProgress(sessionId: string, onCompleted: () => void) {
 // 种子搜索结果
 const results = ref<SearchResultWithFilter[]>([]);
 const resultCount = ref(0);
+let preserveResultsOnEmpty = false;
+let lastSearchedKeyword = '';
 const {
   pct: searchProgressPct,
   text: searchProgressText,
   sites: searchProgressSites,
+  target: searchProgressBackendTarget,
   start: startSearchProgress,
   stop: stopSearchProgress,
 } = useSearchProgress();
+watch(searchProgressBackendTarget, (target) => {
+  if (!target) return;
+  const item = target as MediaItem;
+  searchTargetMedia.value = {
+    ...item,
+    id: String(item.id || item.anchor_external_id || item.title || ''),
+    media_type: item.media_type || item.type || 'tv',
+  } as MediaItem;
+  autoMatchInfo.value = {
+    keyword: keyword.value.trim(),
+    mode: 'matched',
+    title: String(item.title || ''),
+    year: String(item.year || ''),
+  };
+});
+
 const searchSessionId = ref('');
 let resultPollToken = 0;
 const SEARCH_SESSION_KEY = 'nexus:search:session';
@@ -1181,6 +1232,8 @@ const metadataProviders = ref<
     plugin: boolean;
     profile: string;
     refPrefixes: string[];
+    searchPatterns: string[];
+    searchPriority: number;
     value: string;
   }>
 >([]);
@@ -1298,6 +1351,10 @@ async function loadMetadataProviders() {
                 String(prefix).toUpperCase(),
               )
             : [],
+          searchPatterns: Array.isArray(item.search_patterns)
+            ? item.search_patterns.map(String)
+            : [],
+          searchPriority: Number(item.search_priority || 100),
           value: providerKey,
         };
       });
@@ -1328,7 +1385,7 @@ function filterMetadataHits(list: any[], query: string): any[] {
 }
 
 function mapMetadataResults(list: any[]): MediaItem[] {
-  const routePoster = String(route.query.poster || '');
+  const routePoster = routePosterForCurrentSearch.value;
   const routeVote = String(route.query.vote || '');
   const routeYear = String(route.query.year || '');
   return list.map((item) => {
@@ -1429,8 +1486,23 @@ const AUTO_CORE_SOURCES: Record<string, string[]> = {
 };
 
 function contentCodeProvider(query: string) {
-  const normalized = query.trim().toUpperCase().replaceAll(/[-_ ]/g, '');
-  if (!normalized) return undefined;
+  const raw = query.trim();
+  const normalized = raw.toUpperCase().replaceAll(/[-_ ]/g, '');
+  if (!raw) return undefined;
+  const patternMatch = metadataProviders.value
+    .filter(
+      (provider) =>
+        provider.capabilities.includes('search') &&
+        provider.searchPatterns.some((pattern) => {
+          try {
+            return new RegExp(pattern, 'i').test(raw);
+          } catch {
+            return false;
+          }
+        }),
+    )
+    .toSorted((a, b) => b.searchPriority - a.searchPriority)[0];
+  if (patternMatch) return patternMatch;
   return metadataProviders.value.find(
     (provider) =>
       provider.capabilities.includes('content_id') &&
@@ -1618,6 +1690,38 @@ function backToCandidates() {
   });
 }
 
+function searchMetadataWithDeadline(params: any, timeoutMs = 8000) {
+  return Promise.race([
+    searchMetadataApi(params),
+    new Promise((_, reject) => {
+      window.setTimeout(() => {
+        const error: any = new Error('metadata timeout');
+        error.code = 'METADATA_TIMEOUT';
+        reject(error);
+      }, timeoutMs);
+    }),
+  ]);
+}
+
+async function syncSearchRoute(searchKeyword: string) {
+  const query = { ...route.query, s: searchKeyword };
+  for (const key of [
+    'anchor_external_id',
+    'anchor_provider',
+    'from',
+    'metadata_ref',
+    'poster',
+    'session_id',
+    'tmdbid',
+    'vote',
+    'year',
+  ]) {
+    delete (query as Record<string, any>)[key];
+  }
+  lastHandledQueryKey = routeQueryKey(query);
+  await router.replace({ query });
+}
+
 async function handleSearch(overrides: SearchOverrides = {}) {
   if (!keyword.value.trim()) return;
   if (overrides.metadataSource !== undefined) {
@@ -1629,20 +1733,30 @@ async function handleSearch(overrides: SearchOverrides = {}) {
   // 取消上一个搜索的结果轮询，避免旧资源结果覆盖当前影视搜索。
   resultPollToken += 1;
   stopSearchProgress();
+  const searchKeyword = keyword.value.trim();
+  void syncSearchRoute(searchKeyword);
+  const sameKeyword =
+    searchKeyword !== '' &&
+    searchKeyword === lastSearchedKeyword &&
+    results.value.length > 0;
+  preserveResultsOnEmpty = sameKeyword;
+  lastSearchedKeyword = searchKeyword;
   displayMode.value = 'media';
-  mediaResults.value = [];
-  results.value = [];
-  resultCount.value = 0;
-  searchTargetMedia.value = null;
-  autoMatchInfo.value = null;
-  autoMatchCandidates.value = [];
+  if (!sameKeyword) {
+    mediaResults.value = [];
+    results.value = [];
+    resultCount.value = 0;
+    searchTargetMedia.value = null;
+    autoMatchInfo.value = null;
+    autoMatchCandidates.value = [];
+  }
   loading.value = true;
   saveSearchSnapshot({
     keyword: keyword.value,
-    mediaResults: [],
+    mediaResults: sameKeyword ? mediaResults.value : [],
     autoMatchInfo: null,
-    autoMatchCandidates: [],
-    targetMedia: null,
+    autoMatchCandidates: sameKeyword ? autoMatchCandidates.value : [],
+    targetMedia: sameKeyword ? searchTargetMedia.value : null,
     metadataSource: metadataSource.value,
     searchtype: searchtype.value,
     sessionId: '',
@@ -1670,7 +1784,7 @@ async function handleSearch(overrides: SearchOverrides = {}) {
     };
     let list: any[] = [];
     if (effectiveProvider) {
-      const res: any = await searchMetadataApi({
+      const res: any = await searchMetadataWithDeadline({
         ...baseParams,
         provider: effectiveProvider,
       });
@@ -1679,7 +1793,7 @@ async function handleSearch(overrides: SearchOverrides = {}) {
       // 自动匹配只查询当前媒体类型对应的核心来源，不把插件 provider 混进来。
       const results = await Promise.allSettled(
         [...allowedProviders].map((provider) =>
-          searchMetadataApi({ ...baseParams, provider }),
+          searchMetadataWithDeadline({ ...baseParams, provider }),
         ),
       );
       list = results.flatMap((result) => {
@@ -1688,7 +1802,7 @@ async function handleSearch(overrides: SearchOverrides = {}) {
         return Array.isArray(res) ? res : res?.data || [];
       });
     } else {
-      const res: any = await searchMetadataApi(baseParams);
+      const res: any = await searchMetadataWithDeadline(baseParams);
       list = Array.isArray(res) ? res : res?.data || [];
     }
     if (requestToken !== searchRequestToken) return;
@@ -1702,6 +1816,7 @@ async function handleSearch(overrides: SearchOverrides = {}) {
     const merged = effectiveProvider ? mapped : mergeMetadataResults(mapped);
     autoMatchCandidates.value = merged;
     mediaResults.value = merged;
+    const from = String(route.query.from || '');
     if (merged.length === 0) {
       saveSearchSnapshot({ status: 'idle', mediaResults: [] });
       handedOff = true;
@@ -1712,7 +1827,6 @@ async function handleSearch(overrides: SearchOverrides = {}) {
       mediaType: overrides.mediaType,
       year: overrides.year,
     });
-    const from = String(route.query.from || '');
     // 全局搜索只返回一个候选时，用户意图就是直接搜资源，不再展示单卡选择。
     const target =
       exact ||
@@ -1742,6 +1856,10 @@ async function handleSearch(overrides: SearchOverrides = {}) {
     });
   } catch (error: any) {
     if (requestToken !== searchRequestToken) return;
+    if (error?.code === 'METADATA_TIMEOUT' && !handedOff) {
+      await startRawKeywordSearch(overrides);
+      return;
+    }
     saveSearchSnapshot({ status: 'idle', mediaResults: [] });
     notification.error('搜索失败', {
       description: error?.message || '未知错误',
@@ -1815,9 +1933,17 @@ async function handleMediaSearch(
     if (media.year) query.year = String(media.year);
     // 已经在搜索页时，router.push 相同 query 不会触发 watch；
     // 这里直接发起资源搜索，保证按钮一定有反馈。
+    const mediaKeyword = String(media.title || '').trim();
+    const sameKeyword =
+      mediaKeyword !== '' &&
+      mediaKeyword === keyword.value.trim() &&
+      results.value.length > 0;
+    preserveResultsOnEmpty = sameKeyword;
     displayMode.value = 'torrent';
-    mediaResults.value = [];
-    results.value = [];
+    if (!sameKeyword) {
+      mediaResults.value = [];
+      results.value = [];
+    }
     loading.value = true;
     requestTorrentSearch({
       filters: {
@@ -2134,14 +2260,28 @@ function withRoutePoster(item: any) {
     metadata_ref: String(route.query.metadata_ref || ''),
     provider: String(route.query.metadata_source || ''),
   };
-  if (!profile) return base;
-  // 自定义画像按单片展示，避免出现 S01 季分组
+  // 核心媒体画像（动漫/剧集/电影）必须保留数字季集分组；
+  // 只有插件自定义画像才按单片展示，避免出现无意义的 S01 季分组。
+  const CORE_PROFILES = new Set([
+    '',
+    'anime',
+    'default',
+    'movie',
+    'series',
+    'tv',
+  ]);
+  if (!profile || CORE_PROFILES.has(profile)) return base;
   return {
     ...base,
-    filter: { ...base.filter, season: [], episode: [] },
-    torrent_dict: (base.torrent_dict || []).map(
-      ([, dict]: [string, any]) => ['movie', dict] as [string, any],
-    ),
+    facets: { ...base.facets, seasons: [], episodes: [] },
+    torrents: (base.torrents || []).map((torrent: TorrentItem) => ({
+      ...torrent,
+      season_number: null,
+      episode_number: null,
+      episode_end: null,
+      season_label: '',
+      episode_label: '',
+    })),
     type: 'movie',
     type_key: 'movie',
   };
@@ -2240,99 +2380,141 @@ function resultOverview(item: any): string {
   return String(item.overview || '').trim() || '暂无简介';
 }
 
+async function enrichMissingResultYears(items: any[], source: string) {
+  if (!source || source === 'content_id') return;
+  await Promise.all(
+    items
+      .filter(
+        (item) => !String(item.year || '').trim() && item.anchor_external_id,
+      )
+      .map(async (item) => {
+        try {
+          const res: any = await getMediaDetailByRefApi(
+            source,
+            String(item.anchor_external_id),
+            item.type_key || item.type,
+            item.content_profile,
+            String(item.anchor_external_id),
+            item.title,
+            item.year,
+          );
+          const detail = res?.data || res;
+          const year = String(detail?.year || '').trim();
+          if (year) item.year = year;
+        } catch {
+          // 详情失败时保留未知年份
+        }
+      }),
+  );
+}
+
 async function loadSearchResults(keepLoading = false, token?: number) {
   if (token !== undefined && token !== resultPollToken) return;
   loading.value = true;
-  results.value = [];
   try {
     const res: any = await getSearchResultApi(
       searchSessionId.value || undefined,
     );
     if (token !== undefined && token !== resultPollToken) return;
-    const searchData = res?.result || {};
-    if (typeof searchData === 'object') {
-      const querySeason = normalizeSeasonKey(String(route.query.season || ''));
-      const defaultSeason =
-        querySeason ||
-        guessSeasonFromKeyword(
-          String(keyword.value || route.query.s || '') ||
-            String(route.query.s || ''),
-        );
-      results.value = Object.entries(searchData)
-        .map(([, item]: [string, any]) => {
-          // 从 torrent_dict 键中提取集数，范围展开为单集（如 "S01 E02-E03" → E02, E03）
-          const episodeSet = new Set<string>();
-          const dict = item.torrent_dict || [];
-          for (const [seKey] of dict) {
-            const m = seKey.match(/E(\d+)(?:-E?(\d+))?$/i);
-            if (!m) continue;
-            const start = Number.parseInt(m[1], 10);
-            const end = m[2] ? Number.parseInt(m[2], 10) : start;
-            for (let e = start; e <= end; e++) {
-              episodeSet.add(`E${String(e).padStart(2, '0')}`);
-            }
-          }
-          const filter = item.filter || {
+    const items = Array.isArray(res?.items) ? res.items : [];
+    const querySeason = normalizeSeasonKey(String(route.query.season || ''));
+    const defaultSeason =
+      querySeason ||
+      guessSeasonFromKeyword(
+        String(keyword.value || route.query.s || '') ||
+          String(route.query.s || ''),
+      );
+    const defaultSeasonNumber = defaultSeason
+      ? Number.parseInt(defaultSeason.replace(/\D/g, ''), 10) || 0
+      : 0;
+    const mappedItems = items
+      .map((item: any) => {
+        const facets = item.facets || {};
+        const selectedSource = metadataSource.value || searchtype.value || '';
+        const resolvedProvider =
+          item.provider === 'content_id' &&
+          selectedSource &&
+          selectedSource !== 'content_id'
+            ? selectedSource
+            : item.provider;
+        return {
+          title: item.title,
+          key: item.key,
+          tmdbid: item.tmdbid,
+          type: item.type,
+          type_key: item.type_key,
+          media_type_name: item.media_type_name,
+          media_kind: item.media_kind,
+          content_profile: item.content_profile,
+          metadata_ref: item.metadata_ref,
+          provider: resolvedProvider,
+          anchor_provider: item.anchor_provider,
+          anchor_external_id: item.anchor_external_id,
+          identity_id: item.identity_id,
+          year: item.year,
+          vote: normalizeRating(item.vote),
+          poster: item.poster,
+          backdrop: item.backdrop,
+          image: item.image,
+          overview: item.overview,
+          fav: item.fav,
+          rssid: item.rssid,
+          seeds_season: item.seeds_season,
+          seeds_episode: item.seeds_episode,
+          seeds_end_episode: item.seeds_end_episode,
+          facets: {
+            sites: facets.sites || [],
+            promos: facets.promos || [],
+            release_groups: cleanReleaseGroupOptions(
+              facets.release_groups || [],
+            ),
+            resolutions: cleanFilterOptions(facets.resolutions || []),
+            videos: facets.videos || [],
+            seasons: facets.seasons || [],
+            episodes: facets.episodes || [],
+          },
+          torrents: Array.isArray(item.torrents) ? item.torrents : [],
+          activeFilters: {
+            // 从“第二季/S02”等搜索词推断默认季，避免第二季页面混入第一季资源。
+            season: defaultSeasonNumber ? [defaultSeasonNumber] : [],
+            episode: [],
             site: [],
             releasegroup: [],
             free: [],
-          };
-          return {
-            title: item.title,
-            key: item.key,
-            tmdbid: item.tmdbid,
-            type: item.type,
-            content_profile: item.content_profile,
-            metadata_ref: item.metadata_ref,
-            provider: item.provider,
-            anchor_provider: item.anchor_provider,
-            anchor_external_id: item.anchor_external_id,
-            identity_id: item.identity_id,
-            year: item.year,
-            vote: normalizeRating(item.vote),
-            poster: item.poster,
-            overview: item.overview,
-            fav: item.fav,
-            rssid: item.rssid,
-            seeds_season: item.seeds_season,
-            seeds_episode: item.seeds_episode,
-            seeds_end_episode: item.seeds_end_episode,
-            filter: {
-              ...filter,
-              releasegroup: cleanReleaseGroupOptions(filter.releasegroup),
-              resolution: cleanFilterOptions(filter.resolution),
-              episode: [...episodeSet].toSorted(),
-            },
-            torrent_dict: dict,
-            activeFilters: {
-              // 从“第二季/S02”等搜索词推断默认季，避免第二季页面混入第一季资源。
-              season: defaultSeason ? [defaultSeason] : [],
-              episode: [],
-              site: [],
-              releasegroup: [],
-              free: [],
-              video: [],
-              resolution: [],
-            },
-          };
-        })
-        .map(withRoutePoster);
+            video: [],
+            resolution: [],
+          },
+        };
+      })
+      .map(withRoutePoster);
+    if (mappedItems.length > 0) {
+      results.value = mappedItems;
+      preserveResultsOnEmpty = false;
+    } else if (!preserveResultsOnEmpty) {
+      results.value = [];
+    }
+    if (results.value.length > 0) {
       await enrichResultPoster(results.value);
-      void fillResultOverviews(results.value);
-      // 卡片搜索是按条目搜索：只保留卡片对应年份，避免 studio 搜索带出其他年份
-      const targetYear = String(route.query.year || '').trim();
-      if (route.query.from === 'subscription' && targetYear) {
-        results.value = results.value.filter(
-          (item: any) => !item.year || String(item.year) === targetYear,
-        );
-      }
+    }
+    void enrichMissingResultYears(
+      results.value,
+      metadataSource.value || searchtype.value || '',
+    );
+    void fillResultOverviews(results.value);
+    // 卡片搜索是按条目搜索：只保留卡片对应年份，避免 studio 搜索带出其他年份
+    const targetYear = String(route.query.year || '').trim();
+    if (route.query.from === 'subscription' && targetYear) {
+      results.value = results.value.filter(
+        (item: any) => !item.year || String(item.year) === targetYear,
+      );
+    }
+    if (mappedItems.length > 0 || !preserveResultsOnEmpty) {
       resultCount.value =
-        results.value.length !== Object.keys(searchData).length
-          ? results.value.length
-          : res?.total || results.value.length;
-      if (results.value.length > 0) {
-        displayMode.value = 'torrent';
-      }
+        res?.total ||
+        results.value.reduce((sum, item) => sum + item.torrents.length, 0);
+    }
+    if (results.value.length > 0) {
+      displayMode.value = 'torrent';
     }
   } finally {
     if (!keepLoading) loading.value = false;
@@ -2377,7 +2559,7 @@ async function loadResultsWhenReady() {
   const token = ++resultPollToken;
   loading.value = true;
   try {
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       if (token !== resultPollToken) return;
       await loadSearchResults(true, token);
       if (token !== resultPollToken) return;
@@ -2695,8 +2877,8 @@ function isSeriesResult(item: SearchResultWithFilter) {
   const type = getResultTypeKey(item).toUpperCase();
   return (
     ['ANIME', 'SERIES', 'TV'].includes(type) ||
-    (item.filter.season?.length || 0) > 0 ||
-    (item.filter.episode?.length || 0) > 0
+    item.facets.seasons.length > 0 ||
+    item.facets.episodes.length > 0
   );
 }
 
@@ -2710,6 +2892,10 @@ function metadataProviderLabel(provider?: string) {
   const key = String(provider || '').trim();
   if (!key) return '';
   if (key === 'content_id') return '插件';
+  const registered = metadataProviders.value.find(
+    (item) => normalizeProviderOptionKey(item.value) === key.toLowerCase(),
+  );
+  if (registered?.label) return registered.label;
   return METADATA_PROVIDER_LABELS[key] || key.toUpperCase();
 }
 
@@ -2720,8 +2906,12 @@ function normalizeRating(value: unknown): string {
 }
 
 function resultSourceLabel(item: SearchResult) {
+  const provider =
+    item.provider && item.provider !== 'content_id'
+      ? item.provider
+      : item.anchor_provider;
   return (
-    metadataProviderLabel(item.anchor_provider || item.provider) ||
+    metadataProviderLabel(provider) ||
     itemLinks(item)
       .map((source) => source.label)
       .join(' / ')
@@ -2810,15 +3000,15 @@ function mergeMetadataResults(items: MediaItem[]): MediaItem[] {
 }
 
 function hasFilters(item: SearchResultWithFilter) {
-  const f = item.filter;
+  const f = item.facets;
   return (
-    (f.season && f.season.length > 0) ||
-    (f.episode && f.episode.length > 0) ||
-    f.site.length > 0 ||
-    f.releasegroup.length > 0 ||
-    f.free.length > 0 ||
-    (f.video && f.video.length > 0) ||
-    (f.resolution && f.resolution.length > 0)
+    f.seasons.length > 0 ||
+    f.episodes.length > 0 ||
+    f.sites.length > 0 ||
+    f.release_groups.length > 0 ||
+    f.promos.length > 0 ||
+    f.videos.length > 0 ||
+    f.resolutions.length > 0
   );
 }
 
@@ -2848,12 +3038,12 @@ async function copyTorrentLink(torrent: TorrentItem) {
 function toggleFilter(
   item: SearchResultWithFilter,
   category: keyof FilterState,
-  value: string,
+  value: number | string,
 ) {
   const idx = results.value.findIndex((r) => r.key === item.key);
   if (idx === -1) return;
   const target = results.value[idx]!;
-  const arr = [...target.activeFilters[category]];
+  const arr = [...target.activeFilters[category]] as Array<number | string>;
   const aIdx = arr.indexOf(value);
   if (aIdx === -1) {
     arr.push(value);
@@ -2863,7 +3053,31 @@ function toggleFilter(
   results.value[idx] = {
     ...target,
     activeFilters: { ...target.activeFilters, [category]: arr },
-  };
+  } as SearchResultWithFilter;
+}
+
+function setSingleFilter(
+  item: SearchResultWithFilter,
+  category: keyof FilterState,
+  event: Event,
+) {
+  const raw = (event.target as HTMLSelectElement).value;
+  const value =
+    category === 'season' || category === 'episode'
+      ? raw
+        ? Number(raw)
+        : ''
+      : raw;
+  const idx = results.value.findIndex((r) => r.key === item.key);
+  if (idx === -1) return;
+  const target = results.value[idx]!;
+  results.value[idx] = {
+    ...target,
+    activeFilters: {
+      ...target.activeFilters,
+      [category]: value === '' ? [] : [value],
+    },
+  } as SearchResultWithFilter;
 }
 
 function clearFilterCategory(
@@ -2882,9 +3096,11 @@ function clearFilterCategory(
 function isFilterActive(
   item: SearchResultWithFilter,
   category: keyof FilterState,
-  value: string,
+  value: number | string,
 ) {
-  return item.activeFilters[category].includes(value);
+  return (item.activeFilters[category] as Array<number | string>).includes(
+    value,
+  );
 }
 
 function torrentMatchesFreeFilter(torrent: TorrentItem, filterValue: string) {
@@ -2898,139 +3114,71 @@ function torrentMatchesFreeFilter(torrent: TorrentItem, filterValue: string) {
   );
 }
 
-/** 检查 torrent_dict 的键是否包含指定集数（支持范围如 E02-E03） */
-function episodeKeyMatches(seKey: string, episode: string): boolean {
-  const m = seKey.match(/E(\d+)(?:-E?(\d+))?$/i);
-  if (!m) return false;
-  const target = Number.parseInt(episode.replace(/^E/i, ''), 10);
-  const start = Number.parseInt(m[1] || '', 10);
-  const end = m[2] ? Number.parseInt(m[2], 10) : start;
-  return target >= start && target <= end;
+function torrentMatchesEpisode(torrent: TorrentItem, episode: number): boolean {
+  if (torrent.episode_number === null || torrent.episode_number === undefined) {
+    return false;
+  }
+  const end = torrent.episode_end ?? torrent.episode_number;
+  return episode >= torrent.episode_number && episode <= end;
 }
 
-function filteredTorrentDict(
-  item: SearchResultWithFilter,
-): Array<[string, Record<string, GroupItem>]> {
+function filteredTorrents(item: SearchResultWithFilter): TorrentItem[] {
   const af = item.activeFilters;
-  const hasActive =
-    af.season.length ||
-    af.episode.length ||
-    af.site.length ||
-    af.releasegroup.length ||
-    af.free.length ||
-    af.video.length ||
-    af.resolution.length;
-  if (!hasActive) return item.torrent_dict;
-
-  return item.torrent_dict
-    .filter(([seKey]) => {
-      if (af.season.length > 0 && !af.season.some((s) => seKey.includes(s)))
-        return false;
-      if (
-        af.episode.length > 0 &&
-        !af.episode.some((ep) => episodeKeyMatches(seKey, ep))
-      )
-        return false;
-      return true;
-    })
-    .map(([seKey, seDict]): [string, Record<string, GroupItem>] => {
-      const filteredGroups: Record<string, GroupItem> = {};
-      for (const [gKey, group] of Object.entries(seDict)) {
-        let groupTotal = 0;
-        const filteredTorrents: Record<string, UniqueGroup> = {};
-        for (const [uKey, unique] of Object.entries(group.group_torrents)) {
-          const list = unique.torrent_list.filter((t) => {
-            if (af.site.length > 0 && !af.site.includes(t.site)) return false;
-            if (
-              af.releasegroup.length > 0 &&
-              !af.releasegroup.includes(t.releasegroup || '未知')
-            )
-              return false;
-            if (
-              af.free.length > 0 &&
-              !af.free.some((fv) => torrentMatchesFreeFilter(t, fv))
-            )
-              return false;
-            if (af.video.length > 0 && !af.video.includes(t.video_encode || ''))
-              return false;
-            if (
-              af.resolution.length > 0 &&
-              !af.resolution.includes(t.respix || '')
-            )
-              return false;
-            return true;
-          });
-          if (list.length > 0) {
-            groupTotal += list.length;
-            filteredTorrents[uKey] = { ...unique, torrent_list: list };
-          }
-        }
-        if (Object.keys(filteredTorrents).length > 0) {
-          filteredGroups[gKey] = {
-            ...group,
-            group_total: groupTotal,
-            group_torrents: filteredTorrents,
-          };
-        }
-      }
-      return [seKey, filteredGroups];
-    })
-    .filter(([, seDict]) => Object.keys(seDict).length > 0);
-}
-
-/** 将分组内所有 unique 的种子扁平化为一个列表 */
-function flattenGroupTorrents(group: GroupItem): TorrentItem[] {
-  const list: TorrentItem[] = [];
-  for (const unique of Object.values(group.group_torrents)) {
-    list.push(...unique.torrent_list);
-  }
-  return list;
-}
-
-function getSeasonTorrents(seDict: Record<string, GroupItem>): TorrentItem[] {
-  const list: TorrentItem[] = [];
-  for (const group of Object.values(seDict)) {
-    list.push(...flattenGroupTorrents(group));
-  }
-  return list.toSorted((a, b) => (b.seeders || 0) - (a.seeders || 0));
+  return item.torrents.filter((torrent) => {
+    if (
+      af.season.length > 0 &&
+      (torrent.season_number === null ||
+        torrent.season_number === undefined ||
+        !af.season.includes(torrent.season_number))
+    ) {
+      return false;
+    }
+    if (
+      af.episode.length > 0 &&
+      !af.episode.some((episode) => torrentMatchesEpisode(torrent, episode))
+    ) {
+      return false;
+    }
+    if (af.site.length > 0 && !af.site.includes(torrent.site)) return false;
+    if (
+      af.releasegroup.length > 0 &&
+      !af.releasegroup.includes(torrent.releasegroup || '未知')
+    ) {
+      return false;
+    }
+    if (
+      af.free.length > 0 &&
+      !af.free.some((value) => torrentMatchesFreeFilter(torrent, value))
+    ) {
+      return false;
+    }
+    if (af.video.length > 0 && !af.video.includes(torrent.video_encode || '')) {
+      return false;
+    }
+    if (
+      af.resolution.length > 0 &&
+      !af.resolution.includes(torrent.respix || '')
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 function totalTorrentCount(item: SearchResultWithFilter): number {
-  let total = 0;
-  for (const [, seDict] of item.torrent_dict) {
-    total += getSeasonTorrents(seDict).length;
-  }
-  return total;
+  return item.torrents.length;
 }
 
 function getMediaStatSites(item: SearchResultWithFilter): number {
-  const sites = new Set<string>();
-  for (const [, seDict] of item.torrent_dict) {
-    for (const t of getSeasonTorrents(seDict)) {
-      sites.add(t.site);
-    }
-  }
-  return sites.size;
+  return new Set(item.torrents.map((torrent) => torrent.site)).size;
 }
 
 function getMediaStatSeasonCount(item: SearchResultWithFilter): number {
-  const seasons = new Set<string>();
-  for (const [seKey] of item.torrent_dict) {
-    if (seKey === 'movie') continue;
-    const m = seKey.match(/S(\d+)/i);
-    if (m) seasons.add(m[1]!);
-  }
-  return seasons.size;
+  return item.facets.seasons.length;
 }
 
 function getMediaStatFree(item: SearchResultWithFilter): number {
-  let count = 0;
-  for (const [, seDict] of item.torrent_dict) {
-    for (const t of getSeasonTorrents(seDict)) {
-      if (t.downloadvalue === 0) count++;
-    }
-  }
-  return count;
+  return item.torrents.filter((torrent) => torrent.downloadvalue === 0).length;
 }
 
 // 下载模态框
@@ -3288,13 +3436,13 @@ async function confirmDownload() {
       <template v-else-if="displayMode === 'torrent'">
         <SearchProgressCard
           v-if="loading && searchProgressPct < 100"
-          :target="searchTargetMedia"
+          :target="searchProgressTarget"
           :keyword="keyword"
           :percentage="searchProgressPct"
           :status-text="searchProgressText"
           :sites="searchProgressSites"
           :total-sites="searchSiteTotal"
-          :fallback-poster="String(route.query.poster || '')"
+          :fallback-poster="routePosterForCurrentSearch"
           :content-profile="contentProfileKey"
           :match-label="searchMatchLabel"
           :match-mode="autoMatchInfo?.mode || 'matched'"
@@ -3357,7 +3505,7 @@ async function confirmDownload() {
                   v-if="hasFilters(item)"
                   class="result-filter-bar design-filter-bar"
                 >
-                  <div v-if="item.filter.site.length > 0" class="filter-row">
+                  <div v-if="item.facets.sites.length > 0" class="filter-row">
                     <span class="filter-label">站点</span>
                     <button
                       type="button"
@@ -3368,7 +3516,7 @@ async function confirmDownload() {
                       全部
                     </button>
                     <button
-                      v-for="site in item.filter.site"
+                      v-for="site in item.facets.sites"
                       :key="site"
                       type="button"
                       class="filter-pill"
@@ -3378,7 +3526,7 @@ async function confirmDownload() {
                       {{ site }}
                     </button>
                   </div>
-                  <div v-if="item.filter.free.length > 0" class="filter-row">
+                  <div v-if="item.facets.promos.length > 0" class="filter-row">
                     <span class="filter-label">促销</span>
                     <button
                       type="button"
@@ -3389,18 +3537,20 @@ async function confirmDownload() {
                       全部
                     </button>
                     <button
-                      v-for="free in item.filter.free"
-                      :key="free.value"
+                      v-for="promo in item.facets.promos"
+                      :key="promo.value"
                       type="button"
                       class="filter-pill"
-                      :class="{ on: isFilterActive(item, 'free', free.value) }"
-                      @click="toggleFilter(item, 'free', free.value)"
+                      :class="{
+                        on: isFilterActive(item, 'free', promo.value),
+                      }"
+                      @click="toggleFilter(item, 'free', promo.value)"
                     >
-                      {{ free.name }}
+                      {{ promo.name }}
                     </button>
                   </div>
                   <div
-                    v-if="(item.filter.resolution || []).length > 0"
+                    v-if="item.facets.resolutions.length > 0"
                     class="filter-row"
                   >
                     <span class="filter-label">分辨率</span>
@@ -3415,7 +3565,7 @@ async function confirmDownload() {
                       全部
                     </button>
                     <button
-                      v-for="resolution in item.filter.resolution || []"
+                      v-for="resolution in item.facets.resolutions"
                       :key="resolution"
                       type="button"
                       class="filter-pill"
@@ -3428,7 +3578,7 @@ async function confirmDownload() {
                     </button>
                   </div>
                   <div
-                    v-if="item.filter.releasegroup.length > 0"
+                    v-if="item.facets.release_groups.length > 0"
                     class="filter-row"
                   >
                     <span class="filter-label">压制组</span>
@@ -3443,7 +3593,7 @@ async function confirmDownload() {
                       全部
                     </button>
                     <button
-                      v-for="group in item.filter.releasegroup"
+                      v-for="group in item.facets.release_groups"
                       :key="group"
                       type="button"
                       class="filter-pill"
@@ -3457,62 +3607,104 @@ async function confirmDownload() {
                   </div>
                   <template v-if="isSeriesResult(item)">
                     <div
-                      v-if="(item.filter.season || []).length > 0"
+                      v-if="item.facets.seasons.length > 0"
                       class="filter-row"
                     >
                       <span class="filter-label">季</span>
-                      <button
-                        type="button"
-                        class="filter-pill"
-                        :class="{ on: item.activeFilters.season.length === 0 }"
-                        @click="clearFilterCategory(item, 'season')"
-                      >
-                        全部
-                      </button>
-                      <button
-                        v-for="season in item.filter.season || []"
-                        :key="season"
-                        type="button"
-                        class="filter-pill"
-                        :class="{ on: isFilterActive(item, 'season', season) }"
-                        @click="toggleFilter(item, 'season', season)"
-                      >
-                        {{ season }}
-                      </button>
+                      <template v-if="item.facets.seasons.length > 12">
+                        <select
+                          class="filter-select"
+                          :value="item.activeFilters.season[0] ?? ''"
+                          aria-label="季"
+                          @change="setSingleFilter(item, 'season', $event)"
+                        >
+                          <option value="">全部</option>
+                          <option
+                            v-for="season in item.facets.seasons"
+                            :key="season.number"
+                            :value="season.number"
+                          >
+                            {{ season.label }}
+                          </option>
+                        </select>
+                      </template>
+                      <template v-else>
+                        <button
+                          type="button"
+                          class="filter-pill"
+                          :class="{
+                            on: item.activeFilters.season.length === 0,
+                          }"
+                          @click="clearFilterCategory(item, 'season')"
+                        >
+                          全部
+                        </button>
+                        <button
+                          v-for="season in item.facets.seasons"
+                          :key="season.number"
+                          type="button"
+                          class="filter-pill"
+                          :class="{
+                            on: isFilterActive(item, 'season', season.number),
+                          }"
+                          @click="toggleFilter(item, 'season', season.number)"
+                        >
+                          {{ season.label }}
+                        </button>
+                      </template>
                     </div>
                     <div
-                      v-if="(item.filter.episode || []).length > 0"
+                      v-if="item.facets.episodes.length > 0"
                       class="filter-row"
                     >
                       <span class="filter-label">集</span>
-                      <button
-                        type="button"
-                        class="filter-pill"
-                        :class="{
-                          on: item.activeFilters.episode.length === 0,
-                        }"
-                        @click="clearFilterCategory(item, 'episode')"
-                      >
-                        全部
-                      </button>
-                      <button
-                        v-for="episode in item.filter.episode || []"
-                        :key="episode"
-                        type="button"
-                        class="filter-pill"
-                        :class="{
-                          on: isFilterActive(item, 'episode', episode),
-                        }"
-                        @click="toggleFilter(item, 'episode', episode)"
-                      >
-                        {{ episode }}
-                      </button>
+                      <template v-if="item.facets.episodes.length > 24">
+                        <select
+                          class="filter-select"
+                          :value="item.activeFilters.episode[0] ?? ''"
+                          aria-label="集"
+                          @change="setSingleFilter(item, 'episode', $event)"
+                        >
+                          <option value="">全部</option>
+                          <option
+                            v-for="episode in item.facets.episodes"
+                            :key="episode.number"
+                            :value="episode.number"
+                          >
+                            {{ episode.label }}
+                          </option>
+                        </select>
+                      </template>
+                      <template v-else>
+                        <button
+                          type="button"
+                          class="filter-pill"
+                          :class="{
+                            on: item.activeFilters.episode.length === 0,
+                          }"
+                          @click="clearFilterCategory(item, 'episode')"
+                        >
+                          全部
+                        </button>
+                        <button
+                          v-for="episode in item.facets.episodes"
+                          :key="episode.number"
+                          type="button"
+                          class="filter-pill"
+                          :class="{
+                            on: isFilterActive(item, 'episode', episode.number),
+                          }"
+                          @click="toggleFilter(item, 'episode', episode.number)"
+                        >
+                          {{ episode.label }}
+                        </button>
+                      </template>
                     </div>
                   </template>
                 </div>
                 <SearchTorrentTable
                   :item="item"
-                  :torrent-dict="filteredTorrentDict(item)"
+                  :torrents="filteredTorrents(item)"
                   :site-display-names="siteDisplayNames"
                   :season-collapsed="seasonCollapsed"
                   @toggle-season="toggleSeasonCollapse"
@@ -3772,6 +3964,24 @@ html.theme-glass .result-card.result-card {
 }
 
 .filter-pill:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+.filter-select {
+  min-width: 110px;
+  height: 32px;
+  padding: 0 32px 0 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  background-color: transparent;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+}
+
+.filter-select:focus-visible {
   outline: 2px solid hsl(var(--primary));
   outline-offset: 2px;
 }

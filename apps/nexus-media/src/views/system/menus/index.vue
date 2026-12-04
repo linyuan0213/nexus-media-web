@@ -1,12 +1,15 @@
 <script lang="ts" setup>
 import type { TreeOption } from 'naive-ui';
 
+import type { MenuItem } from './types';
+
 import { computed, h, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { IconifyIcon } from '@vben/icons';
 import { useAccessStore, useUserStore } from '@vben/stores';
 
+import { useMediaQuery } from '@vueuse/core';
 import {
   NButton,
   NCollapse,
@@ -18,12 +21,10 @@ import {
   NInput,
   NInputNumber,
   NModal,
-  NPopconfirm,
   NSelect,
   NSpace,
   NSpin,
   NSwitch,
-  NTooltip,
   NTree,
 } from 'naive-ui';
 
@@ -41,30 +42,7 @@ import PageHeader from '#/components/page/PageHeader.vue';
 import { generateAccess } from '#/router/access';
 import { accessRoutes } from '#/router/routes';
 
-interface MenuItem {
-  id: number;
-  menu_name: string;
-  menu_code: string;
-  parent_id?: number;
-  path?: string;
-  icon?: string;
-  component?: string;
-  sort_order: number;
-  menu_level: number;
-  permission_code?: string;
-  status: number;
-  redirect?: string;
-  keep_alive?: number;
-  affix_tab?: number;
-  hide_in_menu?: number;
-  hide_in_tab?: number;
-  hide_in_breadcrumb?: number;
-  active_icon?: string;
-  badge?: string;
-  badge_type?: string;
-  children?: MenuItem[];
-  meta?: { icon?: string };
-}
+import MenuDetailPanel from './components/MenuDetailPanel.vue';
 
 const menus = ref<MenuItem[]>([]);
 const loading = ref(false);
@@ -75,6 +53,8 @@ const editingMenu = ref<Partial<MenuItem> & { parent_id?: number | string }>(
 );
 const selectedMenu = ref<MenuItem | null>(null);
 const selectedKeys = ref<string[]>([]);
+const isMobile = useMediaQuery('(max-width: 1023px)');
+const detailDrawerShow = ref(false);
 
 const treeData = computed(() => buildTree(menus.value));
 
@@ -117,6 +97,7 @@ async function fetchData() {
 }
 
 function handleAdd(parentId?: number) {
+  detailDrawerShow.value = false;
   editingMenu.value = {
     id: 0,
     menu_name: '',
@@ -129,12 +110,14 @@ function handleAdd(parentId?: number) {
     menu_level: parentId ? 2 : 1,
     status: 1,
     hide_in_menu: 0,
+    keep_alive: 1,
   };
   drawerTitle.value = '新增菜单';
   drawerShow.value = true;
 }
 
 function handleEdit(menu: MenuItem) {
+  detailDrawerShow.value = false;
   editingMenu.value = {
     ...menu,
     parent_id: menu.parent_id as any,
@@ -179,7 +162,9 @@ async function handleSave() {
 
 async function handleDelete(id: number) {
   await deleteMenuApi(id);
+  detailDrawerShow.value = false;
   selectedMenu.value = null;
+  selectedKeys.value = [];
   await fetchData();
   await refreshSidebarMenus();
 }
@@ -189,6 +174,7 @@ const resetModalShow = ref(false);
 async function confirmReset() {
   await resetMenusApi();
   selectedMenu.value = null;
+  selectedKeys.value = [];
   await fetchData();
   await refreshSidebarMenus();
   message.success('菜单已重置为默认');
@@ -201,6 +187,9 @@ watch(selectedKeys, (keys) => {
   } else {
     selectedMenu.value = null;
   }
+  if (isMobile.value && selectedMenu.value) {
+    detailDrawerShow.value = true;
+  }
 });
 
 function getParentOptions(): { label: string; value: string }[] {
@@ -208,14 +197,6 @@ function getParentOptions(): { label: string; value: string }[] {
     .filter((m) => !m.parent_id)
     .map((m) => ({ label: m.menu_name, value: String(m.id) }));
   return [{ label: '顶级菜单', value: '' }, ...options];
-}
-
-function isFolder(item: MenuItem) {
-  return item.menu_level === 1 && !item.parent_id;
-}
-
-function isMenu(item: MenuItem) {
-  return !!item.component;
 }
 
 // ---------- 拖拽排序 ----------
@@ -360,6 +341,12 @@ function renderTreeLabel({
     'div',
     {
       class: `flex items-center gap-2 min-w-0 cursor-pointer select-none py-0.5 px-1.5 rounded-md transition-colors ${selected ? 'bg-primary/10' : ''}`,
+      onClick: (event: MouseEvent) => {
+        event.stopPropagation();
+        selectedKeys.value = [String(item.id)];
+        selectedMenu.value = item;
+        if (isMobile.value) detailDrawerShow.value = true;
+      },
     },
     [
       icon
@@ -426,6 +413,7 @@ onMounted(fetchData);
               </span>
               <span class="text-xs" style="color: hsl(var(--muted-foreground))">
                 共 {{ menus.length }} 项
+                <template v-if="isMobile"> · 点击查看</template>
               </span>
             </div>
             <div class="p-2">
@@ -444,266 +432,15 @@ onMounted(fetchData);
           </div>
         </div>
 
-        <!-- 右侧详情 -->
-        <div class="lg:col-span-8">
-          <div
+        <!-- 右侧详情（桌面端） -->
+        <div v-if="!isMobile" class="lg:col-span-8">
+          <MenuDetailPanel
             v-if="selectedMenu"
-            class="rounded-xl border overflow-hidden"
-            style="
-              background: hsl(var(--card));
-              border-color: hsl(var(--border));
-            "
-          >
-            <!-- 详情头部 -->
-            <div
-              class="flex items-center justify-between px-5 py-4 border-b"
-              style="border-color: hsl(var(--border))"
-            >
-              <div class="flex items-center gap-3">
-                <div
-                  v-if="selectedMenu.meta?.icon || selectedMenu.icon"
-                  class="flex items-center justify-center w-10 h-10 rounded-lg"
-                  style="background: hsl(var(--accent))"
-                >
-                  <IconifyIcon
-                    :icon="
-                      (selectedMenu.meta?.icon ||
-                        selectedMenu.icon ||
-                        '') as string
-                    "
-                    class="size-5"
-                    style="color: hsl(var(--accent-foreground))"
-                  />
-                </div>
-                <div
-                  v-else
-                  class="w-10 h-10 rounded-lg flex items-center justify-center"
-                  style="background: hsl(var(--muted))"
-                >
-                  <IconifyIcon
-                    icon="lucide:file-text"
-                    class="size-5"
-                    style="color: hsl(var(--muted-foreground))"
-                  />
-                </div>
-                <div>
-                  <h3
-                    class="text-base font-semibold"
-                    style="color: hsl(var(--foreground))"
-                  >
-                    {{ selectedMenu.menu_name }}
-                  </h3>
-                  <code
-                    class="text-xs"
-                    style="color: hsl(var(--muted-foreground))"
-                  >
-                    {{ selectedMenu.menu_code }}
-                  </code>
-                </div>
-              </div>
-              <div class="card-action-bar flex items-center justify-end">
-                <NTooltip>
-                  <template #trigger>
-                    <NButton
-                      quaternary
-                      size="small"
-                      class="card-action"
-                      aria-label="编辑菜单"
-                      @click="handleEdit(selectedMenu)"
-                    >
-                      <template #icon>
-                        <IconifyIcon icon="lucide:pencil" class="size-4" />
-                      </template>
-                    </NButton>
-                  </template>
-                  编辑
-                </NTooltip>
-                <NTooltip v-if="!selectedMenu.parent_id">
-                  <template #trigger>
-                    <NButton
-                      quaternary
-                      size="small"
-                      class="card-action"
-                      aria-label="新增子项"
-                      @click="handleAdd(selectedMenu.id)"
-                    >
-                      <template #icon>
-                        <IconifyIcon icon="lucide:plus" class="size-4" />
-                      </template>
-                    </NButton>
-                  </template>
-                  新增子项
-                </NTooltip>
-                <NPopconfirm @positive-click="handleDelete(selectedMenu.id)">
-                  <template #trigger>
-                    <NButton
-                      quaternary
-                      size="small"
-                      type="error"
-                      class="card-action card-action--danger"
-                      aria-label="删除菜单"
-                    >
-                      <template #icon>
-                        <IconifyIcon icon="lucide:trash-2" class="size-4" />
-                      </template>
-                    </NButton>
-                  </template>
-                  确定删除「{{ selectedMenu.menu_name }}」吗？
-                </NPopconfirm>
-              </div>
-            </div>
-
-            <!-- 详情内容 -->
-            <div class="p-5">
-              <!-- 状态栏 -->
-              <div class="flex items-center gap-4 mb-6">
-                <div
-                  class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium"
-                  :style="{
-                    background:
-                      selectedMenu.status === 1
-                        ? 'hsl(var(--success) / 0.1)'
-                        : 'hsl(var(--destructive) / 0.1)',
-                    color:
-                      selectedMenu.status === 1
-                        ? 'hsl(var(--success))'
-                        : 'hsl(var(--destructive))',
-                  }"
-                >
-                  <span
-                    class="size-1.5 rounded-full"
-                    :class="
-                      selectedMenu.status === 1
-                        ? 'bg-success'
-                        : 'bg-destructive'
-                    "
-                  ></span>
-                  {{ selectedMenu.status === 1 ? '已启用' : '已禁用' }}
-                </div>
-                <div
-                  v-if="selectedMenu.hide_in_menu === 1"
-                  class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium"
-                  style="
-                    color: hsl(var(--warning));
-                    background: hsl(var(--warning) / 10%);
-                  "
-                >
-                  <span class="size-1.5 rounded-full bg-warning"></span>
-                  已隐藏
-                </div>
-                <div
-                  class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium"
-                  style="
-                    color: hsl(var(--accent-foreground));
-                    background: hsl(var(--accent));
-                  "
-                >
-                  <IconifyIcon icon="lucide:layers" class="size-3" />
-                  {{
-                    isFolder(selectedMenu)
-                      ? '目录'
-                      : isMenu(selectedMenu)
-                        ? '菜单'
-                        : '按钮'
-                  }}
-                </div>
-              </div>
-
-              <!-- 信息网格 -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div
-                  class="rounded-lg p-4"
-                  style="background: hsl(var(--muted) / 40%)"
-                >
-                  <div
-                    class="text-xs mb-1"
-                    style="color: hsl(var(--muted-foreground))"
-                  >
-                    路由路径
-                  </div>
-                  <div
-                    class="text-sm font-medium font-mono"
-                    style="color: hsl(var(--foreground))"
-                  >
-                    {{ selectedMenu.path || '-' }}
-                  </div>
-                </div>
-                <div
-                  class="rounded-lg p-4"
-                  style="background: hsl(var(--muted) / 40%)"
-                >
-                  <div
-                    class="text-xs mb-1"
-                    style="color: hsl(var(--muted-foreground))"
-                  >
-                    组件路径
-                  </div>
-                  <div
-                    class="text-sm font-medium font-mono"
-                    style="color: hsl(var(--foreground))"
-                  >
-                    {{ selectedMenu.component || '-' }}
-                  </div>
-                </div>
-                <div
-                  class="rounded-lg p-4"
-                  style="background: hsl(var(--muted) / 40%)"
-                >
-                  <div
-                    class="text-xs mb-1"
-                    style="color: hsl(var(--muted-foreground))"
-                  >
-                    排序权重
-                  </div>
-                  <div
-                    class="text-sm font-medium"
-                    style="color: hsl(var(--foreground))"
-                  >
-                    {{ selectedMenu.sort_order }}
-                  </div>
-                </div>
-                <div
-                  class="rounded-lg p-4"
-                  style="background: hsl(var(--muted) / 40%)"
-                >
-                  <div
-                    class="text-xs mb-1"
-                    style="color: hsl(var(--muted-foreground))"
-                  >
-                    菜单级别
-                  </div>
-                  <div
-                    class="text-sm font-medium"
-                    style="color: hsl(var(--foreground))"
-                  >
-                    {{
-                      selectedMenu.menu_level === 1 ? '一级菜单' : '二级菜单'
-                    }}
-                  </div>
-                </div>
-              </div>
-
-              <!-- 权限码 -->
-              <div
-                v-if="selectedMenu.permission_code"
-                class="mt-4 rounded-lg p-4"
-                style="background: hsl(var(--muted) / 40%)"
-              >
-                <div
-                  class="text-xs mb-1"
-                  style="color: hsl(var(--muted-foreground))"
-                >
-                  权限码
-                </div>
-                <div
-                  class="text-sm font-medium font-mono"
-                  style="color: hsl(var(--foreground))"
-                >
-                  {{ selectedMenu.permission_code }}
-                </div>
-              </div>
-            </div>
-          </div>
+            :menu="selectedMenu"
+            @add-child="handleAdd(selectedMenu.id)"
+            @delete="handleDelete(selectedMenu.id)"
+            @edit="handleEdit(selectedMenu)"
+          />
 
           <!-- 空状态 -->
           <div
@@ -732,10 +469,42 @@ onMounted(fetchData);
       </div>
     </NSpin>
 
+    <!-- 移动端菜单详情抽屉 -->
+    <NDrawer
+      v-model:show="detailDrawerShow"
+      :width="isMobile ? '92%' : 480"
+      placement="right"
+      :trap-focus="false"
+    >
+      <NDrawerContent title="菜单详情" closable :native-scrollbar="false">
+        <MenuDetailPanel
+          v-if="selectedMenu"
+          :menu="selectedMenu"
+          @add-child="handleAdd(selectedMenu.id)"
+          @delete="handleDelete(selectedMenu.id)"
+          @edit="handleEdit(selectedMenu)"
+        />
+        <template #footer>
+          <NSpace justify="end">
+            <NButton @click="detailDrawerShow = false">关闭</NButton>
+            <NButton
+              type="primary"
+              @click="selectedMenu && handleEdit(selectedMenu)"
+            >
+              <template #icon>
+                <IconifyIcon icon="lucide:pencil" class="size-4" />
+              </template>
+              编辑菜单
+            </NButton>
+          </NSpace>
+        </template>
+      </NDrawerContent>
+    </NDrawer>
+
     <!-- 编辑抽屉 -->
     <NDrawer
       v-model:show="drawerShow"
-      :width="480"
+      :width="isMobile ? '100%' : 480"
       placement="right"
       :trap-focus="false"
     >
@@ -765,7 +534,7 @@ onMounted(fetchData);
             />
           </NFormItem>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <NFormItem label="路由路径">
               <NInput
                 v-model:value="editingMenu.path"
@@ -780,7 +549,7 @@ onMounted(fetchData);
             </NFormItem>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <NFormItem label="图标">
               <div class="flex items-center gap-2">
                 <NInput
@@ -806,7 +575,7 @@ onMounted(fetchData);
             </NFormItem>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <NFormItem label="显示菜单">
               <NSwitch
                 v-model:value="editingMenu.hide_in_menu"
@@ -825,6 +594,16 @@ onMounted(fetchData);
               >
                 <template #checked>启用</template>
                 <template #unchecked>禁用</template>
+              </NSwitch>
+            </NFormItem>
+            <NFormItem label="标签页缓存">
+              <NSwitch
+                v-model:value="editingMenu.keep_alive"
+                :checked-value="1"
+                :unchecked-value="0"
+              >
+                <template #checked>开启</template>
+                <template #unchecked>关闭</template>
               </NSwitch>
             </NFormItem>
           </div>

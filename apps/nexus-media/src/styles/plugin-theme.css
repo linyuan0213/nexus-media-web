@@ -1026,10 +1026,7 @@ html.dark {
   color: rgb(255 255 255 / 92%);
   cursor: pointer;
   background:
-    linear-gradient(
-      hsl(var(--primary) / 10%),
-      hsl(var(--primary) / 10%)
-    ),
+    linear-gradient(hsl(var(--primary) / 10%), hsl(var(--primary) / 10%)),
     hsl(var(--media-scrim) / 82%);
   border: 1px solid hsl(var(--primary) / 45%);
   border-radius: 50%;
@@ -1161,19 +1158,23 @@ html.dark {
 }
 
 @media (hover: none), (max-width: 1023px) {
-  .douban-card__actions {
+  .douban-card__actions,
+  .douban-card:hover .douban-card__actions,
+  .douban-card.is-active .douban-card__actions {
     right: 0.5rem;
     bottom: 0.5rem;
     left: 0.5rem;
     visibility: visible;
+    gap: 0.5rem;
     pointer-events: auto;
     opacity: 1;
     transform: none;
   }
 
   .douban-card__actions .media-card-action {
-    width: 44px;
-    height: 44px;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
     color: rgb(255 255 255 / 88%);
     background: transparent;
     border-color: transparent;
@@ -1823,11 +1824,7 @@ html.theme-glass .plugin-table-wrap {
 html.theme-glass .plugin-card,
 html.theme-glass .plugin-toolbar {
   background:
-    linear-gradient(
-      135deg,
-      hsl(var(--primary) / 6%),
-      transparent 70%
-    ),
+    linear-gradient(135deg, hsl(var(--primary) / 6%), transparent 70%),
     hsl(var(--glass-surface) / var(--glass-card-opacity));
   border-color: hsl(
     var(--glass-card-border) / var(--glass-card-border-opacity)
@@ -1853,11 +1850,7 @@ html.theme-glass .market-filter-bar {
 
 html.theme-glass .plugin-card.is-interactive:hover {
   background:
-    linear-gradient(
-      135deg,
-      hsl(var(--primary) / 8%),
-      transparent 70%
-    ),
+    linear-gradient(135deg, hsl(var(--primary) / 8%), transparent 70%),
     hsl(var(--glass-surface) / var(--glass-card-opacity));
   border-color: hsl(var(--primary) / 30%);
   box-shadow:
@@ -2191,5 +2184,43 @@ html.theme-glass .plugin-state {
 @keyframes plugin-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+.plugin-save-bar {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.plugin-save-bar__hint {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+
+.plugin-save-bar__action {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 640px) {
+  .plugin-save-bar {
+    align-items: stretch;
+    padding-inline: 0.75rem;
+  }
+
+  .plugin-save-bar__hint,
+  .plugin-save-bar__action {
+    flex-basis: 100%;
+  }
+
+  .plugin-save-bar__action {
+    width: 100%;
   }
 }

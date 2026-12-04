@@ -11,6 +11,7 @@ export namespace DashboardApi {
     tv_nums: number[];
     anime_nums: number[];
     tv_series_nums: number[];
+    anime_series_nums: number[];
   }
 
   export interface LibraryHome {

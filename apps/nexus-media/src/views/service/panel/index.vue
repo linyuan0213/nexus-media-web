@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 
+import { useAccess } from '@vben/access';
 import { IconifyIcon } from '@vben/icons';
 
 import {
@@ -36,6 +37,7 @@ import IdentifyResult from '#/components/media/IdentifyResult.vue';
 import PageHeader from '#/components/page/PageHeader.vue';
 
 const message = useMessage();
+const { hasAccessByCodes } = useAccess();
 
 const systemInfo = ref<any>(null);
 const runningIds = ref<Set<string>>(new Set());
@@ -152,6 +154,8 @@ interface ServiceItem {
   time: string;
   color: string;
   action: 'api' | 'backup' | 'modal' | 'scheduler' | 'sync';
+  group: '危险操作' | '服务' | '维护工具';
+  permission: string;
   item?: string;
   modal?: string;
   api?: () => Promise<any>;
@@ -162,102 +166,137 @@ const services = ref<ServiceItem[]>([
     id: 'subscription_monitor',
     name: '订阅监控',
     icon: 'lucide:cloud-download',
-    time: '',
+    time: '按周期执行',
     color: 'blue',
     action: 'scheduler',
+    group: '服务',
+    permission: 'setting:update',
     item: 'subscription_monitor',
   },
   {
     id: 'pttransfer',
     name: '下载文件转移',
     icon: 'lucide:replace',
-    time: '',
+    time: '手动兜底',
     color: 'green',
     action: 'scheduler',
+    group: '服务',
+    permission: 'setting:update',
     item: 'pttransfer',
   },
   {
     id: 'sync',
     name: '目录同步',
     icon: 'lucide:refresh-cw',
-    time: '实时监控',
+    time: '手动执行',
     color: 'orange',
     action: 'modal',
+    group: '服务',
+    permission: 'setting:update',
     modal: 'sync',
   },
   {
     id: 'blacklist',
-    name: '清理转移缓存',
+    name: '重置转移去重记录',
     icon: 'lucide:eraser',
-    time: '手动',
+    time: '危险',
     color: 'red',
     action: 'api',
+    group: '危险操作',
+    permission: 'download:manage',
     api: clearTransferBlacklistApi,
   },
   {
     id: 'subscription_history',
-    name: '清理订阅缓存',
+    name: '清空订阅历史',
     icon: 'lucide:eraser',
-    time: '手动',
+    time: '当前账号',
     color: 'purple',
     action: 'api',
+    group: '危险操作',
+    permission: 'subscription:manage',
     api: truncateSubscriptionHistoryApi,
   },
   {
     id: 'nametest',
     name: '名称识别测试',
     icon: 'lucide:type',
-    time: '手动',
+    time: '调试',
     color: 'lime',
     action: 'modal',
+    group: '维护工具',
+    permission: 'library:view',
     modal: 'nametest',
   },
   {
     id: 'cachemanage',
     name: '缓存管理',
     icon: 'lucide:database-zap',
-    time: '手动',
+    time: '维护',
     color: 'orange',
     action: 'modal',
+    group: '维护工具',
+    permission: 'setting:update',
     modal: 'cachemanage',
   },
   {
     id: 'ruletest',
     name: '过滤规则测试',
     icon: 'lucide:sliders-horizontal',
-    time: '手动',
+    time: '调试',
     color: 'yellow',
     action: 'modal',
+    group: '维护工具',
+    permission: 'setting:view',
     modal: 'ruletest',
   },
   {
     id: 'nettest',
     name: '网络连通性测试',
     icon: 'lucide:network',
-    time: '手动',
+    time: '维护',
     color: 'cyan',
     action: 'modal',
+    group: '维护工具',
+    permission: 'setting:view',
     modal: 'nettest',
   },
   {
     id: 'backup',
     name: '备份&恢复',
     icon: 'lucide:archive',
-    time: '手动',
+    time: '维护',
     color: 'indigo',
     action: 'modal',
+    group: '维护工具',
+    permission: 'setting:update',
     modal: 'backup',
   },
   {
     id: 'command',
-    name: '系统命令',
+    name: '调度命令',
     icon: 'lucide:terminal',
-    time: '手动',
+    time: '维护',
     color: 'gray',
     action: 'modal',
+    group: '维护工具',
+    permission: 'setting:update',
     modal: 'command',
   },
 ]);
+
+const visibleServices = computed(() =>
+  services.value.filter((svc) => hasAccessByCodes([svc.permission])),
+);
+
+const serviceGroups = computed(() =>
+  (['服务', '维护工具', '危险操作'] as const)
+    .map((title) => ({
+      title,
+      items: visibleServices.value.filter((svc) => svc.group === title),
+    }))
+    .filter((group) => group.items.length > 0),
+);
 
 const stats = computed(() => [
   {
@@ -324,7 +363,7 @@ async function handleServiceClick(svc: ServiceItem) {
       if (svc.id === 'blacklist') {
         showConfirmDialog(
           '确认',
-          '清理文件整理缓存后，已转移过的文件允许重新转移（包括识别错误的文件），是否确认？',
+          '仅清空已转移文件的去重记录（TRANSFER_BLACKLIST），不会删除文件或 SYNC_HISTORY；之后已转移文件可能被重新处理，是否确认？',
           async () => {
             runningIds.value.add(svc.id);
             try {
@@ -340,7 +379,7 @@ async function handleServiceClick(svc: ServiceItem) {
       } else if (svc.id === 'subscription_history') {
         showConfirmDialog(
           '确认',
-          '清理订阅缓存后，已下载过的订阅记录将被清除，是否确认？',
+          '仅删除当前账号的订阅历史（SUBSCRIBE_HISTORY），不会清空全局 RSS 去重缓存，也不会影响其他用户。是否确认？',
           async () => {
             runningIds.value.add(svc.id);
             try {
@@ -709,11 +748,19 @@ async function uploadBackupFile(file: File) {
   }
 }
 
-async function handleRestore() {
+function handleRestore() {
   if (!backupFilePath.value) {
     message.warning('请先上传备份文件');
     return;
   }
+  showConfirmDialog(
+    '确认恢复',
+    '恢复会覆盖当前数据库、配置和插件数据；恢复任务完成后必须重启后端。恢复期间请勿执行转移、同步或订阅任务。是否继续？',
+    runRestore,
+  );
+}
+
+async function runRestore() {
   restoreLoading.value = true;
   backupStatusText.value = '正在创建恢复任务';
   try {
@@ -723,7 +770,7 @@ async function handleRestore() {
     const task = res?.task_id ? res : (res?.data ?? res);
     if (!task?.task_id) throw new Error('创建恢复任务失败');
     await waitBackupTask(String(task.task_id), '恢复');
-    message.success('配置恢复成功');
+    message.success('恢复任务完成，请重启后端服务');
     showBackup.value = false;
   } catch (error: any) {
     message.error(error?.message || '恢复失败');
@@ -783,34 +830,45 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 服务卡片网格 -->
-    <div class="service-grid">
-      <div
-        v-for="svc in services"
-        :key="svc.id"
-        class="service-card"
-        :class="{ 'service-card--running': runningIds.has(svc.id) }"
-        @click="handleServiceClick(svc)"
-      >
-        <div class="service-card-content">
-          <div
-            class="service-icon-wrap"
-            :style="{
-              backgroundColor: serviceColor(svc).bg,
-              color: serviceColor(svc).fg,
-            }"
-          >
-            <IconifyIcon :icon="svc.icon" class="service-icon" />
+    <!-- 服务卡片分组 -->
+    <section
+      v-for="group in serviceGroups"
+      :key="group.title"
+      class="service-group"
+    >
+      <h2 class="service-group-title">{{ group.title }}</h2>
+      <div class="service-grid">
+        <div
+          v-for="svc in group.items"
+          :key="svc.id"
+          class="service-card"
+          :class="{ 'service-card--running': runningIds.has(svc.id) }"
+          @click="handleServiceClick(svc)"
+        >
+          <div class="service-card-content">
+            <div
+              class="service-icon-wrap"
+              :style="{
+                backgroundColor: serviceColor(svc).bg,
+                color: serviceColor(svc).fg,
+              }"
+            >
+              <IconifyIcon :icon="svc.icon" class="service-icon" />
+            </div>
+            <div class="service-info">
+              <div class="service-name">{{ svc.name }}</div>
+              <div class="service-time">{{ svc.time }}</div>
+            </div>
           </div>
-          <div class="service-info">
-            <div class="service-name">{{ svc.name }}</div>
-            <div class="service-time">{{ svc.time }}</div>
+          <div v-if="runningIds.has(svc.id)" class="service-running-indicator">
+            <span class="running-dot"></span>
           </div>
-        </div>
-        <div v-if="runningIds.has(svc.id)" class="service-running-indicator">
-          <span class="running-dot"></span>
         </div>
       </div>
+    </section>
+
+    <div v-if="serviceGroups.length === 0" class="service-empty">
+      当前账号没有可执行的服务操作
     </div>
 
     <!-- 名称识别测试弹窗 -->
@@ -895,8 +953,10 @@ onMounted(() => {
       <NSpace vertical size="large">
         <div class="cache-header">
           <div class="cache-header-info">
-            <div class="cache-header-title">识别 / TMDB 等缓存</div>
-            <div class="cache-header-text">清理后将在下次访问时自动重建</div>
+            <div class="cache-header-title">业务缓存</div>
+            <div class="cache-header-text">
+              清理后将在下次访问时自动重建；登录/权限缓存不会清理
+            </div>
           </div>
           <NPopconfirm @positive-click="handleClearCache()">
             <template #trigger>
@@ -911,7 +971,7 @@ onMounted(() => {
                 清理全部
               </NButton>
             </template>
-            确定清理全部缓存吗？
+            确定清理全部业务缓存吗？登录/权限缓存会保留。
           </NPopconfirm>
         </div>
 
@@ -1204,7 +1264,7 @@ onMounted(() => {
             <template #icon>
               <IconifyIcon icon="lucide:download" class="h-4 w-4" />
             </template>
-            备份当前配置
+            备份数据库与配置
           </NButton>
           <NButton
             type="error"
@@ -1283,10 +1343,10 @@ onMounted(() => {
       </NSpace>
     </NModal>
 
-    <!-- 系统命令弹窗 -->
+    <!-- 调度命令弹窗 -->
     <NModal
       v-model:show="showCommand"
-      title="系统命令"
+      title="调度命令"
       preset="card"
       :style="{ width: '500px', maxWidth: '92vw' }"
     >
@@ -1365,6 +1425,26 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 0.875rem;
+}
+
+.service-group {
+  margin-bottom: 1.5rem;
+}
+
+.service-group-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+
+.service-empty {
+  padding: 2rem;
+  color: hsl(var(--muted-foreground));
+  text-align: center;
+  background-color: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.625rem;
 }
 
 .service-card {
@@ -1800,7 +1880,7 @@ onMounted(() => {
   font-size: 0.8125rem;
   font-weight: 500;
   color: hsl(var(--muted-foreground));
-  background-color: hsl(var(--accent));
+  background-color: hsl(var(--accent) / 50%);
 }
 
 .nettest-row {

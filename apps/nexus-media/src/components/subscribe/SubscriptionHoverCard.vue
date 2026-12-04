@@ -114,35 +114,15 @@ const ownerName = computed(() => {
 const ownerInitial = computed(() =>
   ownerName.value ? ownerName.value.slice(0, 1).toUpperCase() : '',
 );
-
-const sourceText = computed(() => {
-  const declared = String(props.item.source_label || '').trim();
-  if (declared) return declared;
-  let provider = String(
-    props.item.provider || props.item.anchor_provider || '',
-  ).trim();
-  const metadataRef = String(
-    props.item.metadata_ref || props.item.mediaid || '',
-  ).trim();
-  if (!provider || provider === 'content_id') {
-    const refProvider = metadataRef.split(':')[0]?.trim();
-    if (refProvider && refProvider !== 'content_id') {
-      provider = refProvider;
-    } else {
-      const profile = String(props.item.content_profile || '').trim();
-      if (profile && profile !== 'default') provider = 'content_id';
-      else if (metadataRef.startsWith('DB:')) provider = 'douban';
-      else if (metadataRef.startsWith('BG:')) provider = 'bangumi';
-      else if (props.item.tmdbid) provider = 'tmdb';
-    }
-  }
-  if (!provider) return '未知';
-  if (provider === 'content_id') return '插件';
-  if (provider === 'tmdb') return 'TMDB';
-  if (provider === 'douban') return '豆瓣';
-  if (provider === 'bangumi') return 'Bangumi';
-  return provider.toUpperCase();
+const ownerAvatar = computed(() => String(props.item.avatar || '').trim());
+const ownerAvatarFailed = ref(false);
+watch(ownerAvatar, () => {
+  ownerAvatarFailed.value = false;
 });
+
+const sourceText = computed(
+  () => String(props.item.source_label || '').trim() || '统一元数据',
+);
 
 const captionTitle = computed(() => {
   let text = props.item.name || '';
@@ -161,6 +141,13 @@ const showProgress = computed(
 
 const downloadedCount = computed(() => {
   const total = Number(props.item.total) || 0;
+  const raw = props.item.downloaded;
+  if (raw !== null && raw !== undefined && raw !== '') {
+    const explicit = Number(raw);
+    if (Number.isFinite(explicit) && explicit >= 0) {
+      return Math.max(0, Math.min(total, explicit));
+    }
+  }
   const current = Number(props.item.current_ep) || 0;
   if (current > 0) return Math.max(0, Math.min(total, current - 1));
   const lack = Number(props.item.lack) || 0;
@@ -352,15 +339,37 @@ function onPosterClick() {
   emit('click', props.item);
 }
 
-function openTmdb() {
-  const tid = props.item.tmdbid;
-  if (!tid) return;
-  const base = props.type === 'movie' ? 'movie' : 'tv';
-  window.open(
-    `https://www.themoviedb.org/${base}/${tid}`,
-    '_blank',
-    'noopener',
-  );
+function openMetadata() {
+  const item = props.item as any;
+  const explicit = String(item.link || '').trim();
+  if (explicit) {
+    window.open(explicit, '_blank', 'noopener');
+    return;
+  }
+  const ref = String(item.metadata_ref || '').trim();
+  const [refProvider, refExternal] = ref.split(':', 2);
+  const provider = String(item.anchor_provider || refProvider || '').trim();
+  const external = String(item.anchor_external_id || refExternal || '').trim();
+  if (provider === 'douban' && external) {
+    window.open(
+      `https://movie.douban.com/subject/${external}/`,
+      '_blank',
+      'noopener',
+    );
+    return;
+  }
+  if (provider === 'bangumi' && external) {
+    window.open(`https://bgm.tv/subject/${external}`, '_blank', 'noopener');
+    return;
+  }
+  if (provider === 'tmdb' && external) {
+    const base = props.type === 'movie' ? 'movie' : 'tv';
+    window.open(
+      `https://www.themoviedb.org/${base}/${external}`,
+      '_blank',
+      'noopener',
+    );
+  }
 }
 
 function closePopover() {
@@ -429,7 +438,14 @@ onMounted(ensureOutsideListener);
           class="shc-owner-pill"
           :title="`订阅者：${ownerName}`"
         >
-          <span class="shc-owner-avatar">{{ ownerInitial }}</span>
+          <img
+            v-if="ownerAvatar && !ownerAvatarFailed"
+            class="shc-owner-avatar shc-owner-avatar--image"
+            :src="ownerAvatar"
+            :alt="ownerName"
+            @error="ownerAvatarFailed = true"
+          />
+          <span v-else class="shc-owner-avatar">{{ ownerInitial }}</span>
           <span class="shc-owner-name">{{ ownerName }}</span>
         </div>
       </div>
@@ -445,7 +461,7 @@ onMounted(ensureOutsideListener);
       >
         <div class="shc-info-body">
           <!-- 标题 + 基础信息 -->
-          <h3 class="shc-title" :title="item.name" @click="openTmdb">
+          <h3 class="shc-title" :title="item.name" @click="openMetadata">
             {{ item.name }}
           </h3>
           <div class="shc-meta">
@@ -752,6 +768,11 @@ onMounted(ensureOutsideListener);
   border: 1px solid hsl(0deg 0% 100% / 22%);
   border-radius: 9999px;
   backdrop-filter: blur(2px);
+}
+
+.shc-owner-avatar--image {
+  object-fit: cover;
+  background: hsl(var(--muted));
 }
 
 .shc-owner-avatar {

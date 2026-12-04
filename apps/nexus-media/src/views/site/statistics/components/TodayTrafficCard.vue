@@ -210,21 +210,21 @@ function getLegendEntries(): Array<{
         <span class="today-total-value">
           {{ formatCompactSize(todayInfo.totalToday) }}
         </span>
-        <span
-          class="delta-badge"
-          :class="todayInfo.totalDelta >= 0 ? 'delta-up' : 'delta-down'"
-        >
-          <IconifyIcon
-            :icon="
-              todayInfo.totalDelta >= 0
-                ? 'lucide:trending-up'
-                : 'lucide:trending-down'
-            "
-            class="size-3.5"
-          />
-          {{ formatDeltaLabel(todayInfo.totalDelta, todayInfo.totalNew) }}
-        </span>
       </div>
+      <span
+        class="delta-badge"
+        :class="todayInfo.totalDelta >= 0 ? 'delta-up' : 'delta-down'"
+      >
+        <IconifyIcon
+          :icon="
+            todayInfo.totalDelta >= 0
+              ? 'lucide:trending-up'
+              : 'lucide:trending-down'
+          "
+          class="size-3.5"
+        />
+        {{ formatDeltaLabel(todayInfo.totalDelta, todayInfo.totalNew) }}
+      </span>
     </div>
 
     <div class="today-body">
@@ -379,11 +379,10 @@ function getLegendEntries(): Array<{
 }
 
 .today-header {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
   gap: 0.5rem;
   align-items: center;
-  justify-content: space-between;
   padding: 1rem 1.25rem 0.625rem;
 }
 
@@ -409,6 +408,7 @@ function getLegendEntries(): Array<{
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  justify-self: end;
 }
 
 .today-total-label {
@@ -774,7 +774,30 @@ function getLegendEntries(): Array<{
 
 @media (max-width: 640px) {
   .today-header {
+    grid-template-columns: 1fr auto;
+    row-gap: 0.375rem;
     padding: 0.875rem 1rem 0.5rem;
+  }
+
+  .today-total-wrap {
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    row-gap: 0.25rem;
+    justify-self: start;
+  }
+
+  .delta-badge {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .today-date,
+  .today-total-label,
+  .today-total-value,
+  .delta-badge {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .today-body {

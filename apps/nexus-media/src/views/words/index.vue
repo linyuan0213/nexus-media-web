@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
@@ -27,7 +27,9 @@ import {
   saveWordApi,
   toggleWordsApi,
 } from '#/api';
+import { getMetadataProvidersApi } from '#/api/modules/media';
 import PageHeader from '#/components/page/PageHeader.vue';
+import { getContentProfileLabel } from '#/plugin-framework';
 
 interface WordItem {
   id: number;
@@ -50,6 +52,10 @@ interface WordGroup {
   type?: string;
   seasons?: string;
   link?: string;
+  anchor_provider?: string;
+  anchor_external_id?: string;
+  content_profile?: string;
+  provider_label?: string;
   words?: WordItem[];
 }
 
@@ -63,7 +69,46 @@ const addingIds = ref<Set<string>>(new Set());
 const addForms = ref<Record<string, any>>({});
 
 const groupModal = ref(false);
-const groupForm = ref({ tmdb_id: '', tmdb_type: 'tv' });
+const providers = ref<Record<string, any>[]>([]);
+const providersLoading = ref(false);
+const profileOptions = computed(() => {
+  const provider = providers.value.find(
+    (item) => item.provider === groupForm.value.provider,
+  );
+  const profiles: string[] =
+    (provider?.content_profiles?.length ?? 0) > 0
+      ? [...(provider?.content_profiles ?? [])]
+      : ['default'];
+  if (
+    groupForm.value.content_profile &&
+    !profiles.includes(groupForm.value.content_profile)
+  ) {
+    profiles.push(groupForm.value.content_profile);
+  }
+  return profiles.map((value) => ({
+    label:
+      getContentProfileLabel(value) || (value === 'default' ? '默认' : value),
+    value,
+  }));
+});
+const providerOptions = computed(() =>
+  providers.value.map((provider) => ({
+    label: provider.name || provider.provider,
+    value: provider.provider,
+  })),
+);
+const showProfileSelect = computed(() => {
+  const provider = providers.value.find(
+    (item) => item.provider === groupForm.value.provider,
+  );
+  return (provider?.content_profiles?.length || 0) > 0;
+});
+const groupForm = ref({
+  content_profile: 'default',
+  external_id: '',
+  provider: '',
+  tmdb_type: 'tv',
+});
 
 const importModal = ref(false);
 const importCode = ref('');
@@ -129,19 +174,61 @@ async function fetchData() {
   }
 }
 
-function showAddGroup() {
-  groupForm.value = { tmdb_id: '', tmdb_type: 'tv' };
-  groupModal.value = true;
+async function loadProviders() {
+  if (providers.value.length > 0) return;
+  providersLoading.value = true;
+  try {
+    const response: any = await getMetadataProvidersApi();
+    providers.value = Array.isArray(response) ? response : response?.data || [];
+  } catch {
+    providers.value = [];
+  } finally {
+    providersLoading.value = false;
+  }
 }
 
+async function showAddGroup() {
+  groupForm.value = {
+    content_profile: 'default',
+    external_id: '',
+    provider: '',
+    tmdb_type: 'tv',
+  };
+  groupModal.value = true;
+  await loadProviders();
+  if (!groupForm.value.provider) {
+    groupForm.value.provider = providerOptions.value[0]?.value || '';
+  }
+}
+
+watch(
+  () => groupForm.value.provider,
+  (providerKey) => {
+    const provider = providers.value.find(
+      (item) => item.provider === providerKey,
+    );
+    const profiles = provider?.content_profiles || [];
+    if (
+      profiles.length > 0 &&
+      !profiles.includes(groupForm.value.content_profile)
+    ) {
+      groupForm.value.content_profile = profiles[0];
+    }
+  },
+);
+
 async function handleAddGroup() {
-  const id = Number.parseInt(groupForm.value.tmdb_id);
-  if (!id || Number.isNaN(id)) {
-    message.error('请输入有效的 TMDB ID');
+  if (!groupForm.value.provider || !groupForm.value.external_id.trim()) {
+    message.error('请选择 provider 并填写外部 ID');
     return;
   }
   try {
-    await addWordGroupApi(id, groupForm.value.tmdb_type);
+    await addWordGroupApi({
+      content_profile: groupForm.value.content_profile || undefined,
+      external_id: groupForm.value.external_id.trim(),
+      provider: groupForm.value.provider,
+      tmdb_type: groupForm.value.tmdb_type,
+    });
     groupModal.value = false;
     message.success('添加成功');
     await fetchData();
@@ -414,6 +501,17 @@ onMounted(fetchData);
               >
                 {{ group.name }}
               </span>
+              <span
+                v-if="group.provider_label"
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium flex-shrink-0"
+                style="
+                  color: hsl(var(--primary));
+                  background: hsl(var(--primary) / 10%);
+                "
+                :title="`${group.anchor_provider}:${group.anchor_external_id}`"
+              >
+                {{ group.provider_label }}
+              </span>
               <div
                 v-if="group.seasons"
                 class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium flex-shrink-0"
@@ -480,7 +578,7 @@ onMounted(fetchData);
               <div
                 class="grid gap-2 px-3 py-2 text-xs font-medium border-b"
                 style="
-                  grid-template-columns: 70px 1fr 1fr 60px 70px 70px 44px 44px 72px;
+                  grid-template-columns: 104px 1fr 1fr 60px 70px 70px 44px 44px 72px;
                   border-color: hsl(var(--border));
                 "
               >
@@ -530,7 +628,7 @@ onMounted(fetchData);
                   v-if="!editingIds.has(`${group.id}_${word.id}`)"
                   class="grid gap-2 px-3 py-2 items-center text-sm"
                   style="
-                    grid-template-columns: 70px 1fr 1fr 60px 70px 70px 44px 44px 72px;
+                    grid-template-columns: 104px 1fr 1fr 60px 70px 70px 44px 44px 72px;
                   "
                 >
                   <div
@@ -631,14 +729,14 @@ onMounted(fetchData);
                   v-else
                   class="grid gap-2 px-3 py-2 items-center"
                   style="
-                    grid-template-columns: 70px 1fr 1fr 60px 70px 70px 44px 44px 72px;
+                    grid-template-columns: 104px 1fr 1fr 60px 70px 70px 44px 44px 72px;
                   "
                 >
                   <NSelect
                     v-model:value="editForms[`${group.id}_${word.id}`].type"
                     size="small"
                     :options="typeOptions"
-                    style="min-width: 70px"
+                    style="min-width: 104px"
                   />
                   <NInput
                     v-model:value="editForms[`${group.id}_${word.id}`].replaced"
@@ -711,7 +809,7 @@ onMounted(fetchData);
                 :key="tempId"
                 class="grid gap-2 px-3 py-2 items-center rounded-lg"
                 style="
-                  grid-template-columns: 70px 1fr 1fr 60px 70px 70px 44px 44px 72px;
+                  grid-template-columns: 104px 1fr 1fr 60px 70px 70px 44px 44px 72px;
                   background: hsl(var(--accent) / 30%);
                   box-shadow: inset 0 0 0 1px hsl(var(--border));
                 "
@@ -720,7 +818,7 @@ onMounted(fetchData);
                   v-model:value="addForms[tempId].type"
                   size="small"
                   :options="typeOptions"
-                  style="min-width: 70px"
+                  style="min-width: 104px"
                 />
                 <NInput
                   v-model:value="addForms[tempId].replaced"
@@ -911,6 +1009,7 @@ onMounted(fetchData);
                     v-model:value="editForms[`${group.id}_${word.id}`].type"
                     size="small"
                     :options="typeOptions"
+                    style="min-width: 104px"
                   />
                   <div class="grid grid-cols-2 gap-2">
                     <NInput
@@ -1015,6 +1114,7 @@ onMounted(fetchData);
                   v-model:value="addForms[tempId].type"
                   size="small"
                   :options="typeOptions"
+                  style="min-width: 104px"
                 />
                 <div class="grid grid-cols-2 gap-2">
                   <NInput
@@ -1135,8 +1235,27 @@ onMounted(fetchData);
       preset="card"
       :style="{ width: '420px', maxWidth: '92vw' }"
     >
-      <NFormItem label="TMDB ID" required>
-        <NInput v-model:value="groupForm.tmdb_id" placeholder="输入 TMDB ID" />
+      <NFormItem label="Provider" required>
+        <NSelect
+          v-model:value="groupForm.provider"
+          :loading="providersLoading"
+          :options="providerOptions"
+          filterable
+          placeholder="选择元数据来源"
+        />
+      </NFormItem>
+      <NFormItem label="外部 ID" required>
+        <NInput
+          v-model:value="groupForm.external_id"
+          placeholder="输入外部 ID"
+        />
+      </NFormItem>
+      <NFormItem v-if="showProfileSelect" label="内容画像">
+        <NSelect
+          v-model:value="groupForm.content_profile"
+          :options="profileOptions"
+          filterable
+        />
       </NFormItem>
       <NFormItem label="类型" required>
         <NSelect

@@ -90,8 +90,14 @@ export async function deleteWordApi(ids_info: string[]) {
 }
 
 /** 添加识别词组 */
-export async function addWordGroupApi(tmdb_id: number, tmdb_type: string) {
-  return requestClient.post('/words/groups/add', { tmdb_id, tmdb_type });
+export async function addWordGroupApi(payload: {
+  content_profile?: string;
+  external_id?: string;
+  provider?: string;
+  tmdb_id?: null | number;
+  tmdb_type: string;
+}) {
+  return requestClient.post('/words/groups/add', payload);
 }
 
 /** 删除识别词组 */

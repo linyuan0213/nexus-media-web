@@ -98,32 +98,9 @@ const sourceText = computed(() => {
   const labels = new Set<string>();
   for (const item of props.items) {
     const declared = String(item.source_label || '').trim();
-    if (declared) {
-      labels.add(declared);
-      continue;
-    }
-    let provider = String(item.provider || item.anchor_provider || '').trim();
-    const metadataRef = String(item.metadata_ref || item.mediaid || '').trim();
-    if (!provider || provider === 'content_id') {
-      const refProvider = metadataRef.split(':')[0]?.trim();
-      if (refProvider && refProvider !== 'content_id') {
-        provider = refProvider;
-      } else {
-        const profile = String(item.content_profile || '').trim();
-        if (profile && profile !== 'default') provider = 'content_id';
-        else if (metadataRef.startsWith('DB:')) provider = 'douban';
-        else if (metadataRef.startsWith('BG:')) provider = 'bangumi';
-        else if (item.tmdbid) provider = 'tmdb';
-      }
-    }
-    if (!provider) continue;
-    if (provider === 'content_id') labels.add('插件');
-    else if (provider === 'tmdb') labels.add('TMDB');
-    else if (provider === 'douban') labels.add('豆瓣');
-    else if (provider === 'bangumi') labels.add('Bangumi');
-    else labels.add(provider.toUpperCase());
+    if (declared) labels.add(declared);
   }
-  return [...labels].join(' / ') || '未知';
+  return [...labels].join(' / ') || '统一元数据';
 });
 
 const typeText = computed(() => {
@@ -180,12 +157,22 @@ function itemProgress(item: Record<string, any>) {
   if (props.type === 'movie') return null;
   const total = Number(item.total) || 0;
   if (!total) return null;
-  const current = Number(item.current_ep) || 0;
-  const lack = Number(item.lack) || 0;
-  const downloaded =
-    current > 0
-      ? Math.max(0, Math.min(total, current - 1))
-      : Math.max(0, total - lack);
+  const raw = item.downloaded;
+  let downloaded: null | number = null;
+  if (raw !== null && raw !== undefined && raw !== '') {
+    const explicit = Number(raw);
+    if (Number.isFinite(explicit) && explicit >= 0) {
+      downloaded = Math.max(0, Math.min(total, explicit));
+    }
+  }
+  if (downloaded === null) {
+    const current = Number(item.current_ep) || 0;
+    const lack = Number(item.lack) || 0;
+    downloaded =
+      current > 0
+        ? Math.max(0, Math.min(total, current - 1))
+        : Math.max(0, total - lack);
+  }
   return {
     percent: Math.round((downloaded / total) * 100),
     text: `${downloaded}/${total}`,

@@ -457,7 +457,7 @@ function handleActionSelect(key: string, row: UserItem) {
       </div>
 
       <!-- 空状态 -->
-      <div v-else class="empty-state">
+      <div v-else class="user-empty-state empty-state">
         <div class="empty-icon">
           <IconifyIcon icon="lucide:users" class="size-8" />
         </div>
@@ -478,7 +478,7 @@ function handleActionSelect(key: string, row: UserItem) {
       :title="editingUser.id ? '编辑用户' : '新增用户'"
       preset="card"
       class="edit-modal"
-      :style="{ width: '520px', maxWidth: '92vw' }"
+      :style="{ width: '720px', maxWidth: '92vw' }"
     >
       <!-- 头像区域 -->
       <div class="edit-modal-header">
@@ -523,7 +523,7 @@ function handleActionSelect(key: string, row: UserItem) {
             基本信息
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <NFormItem label="用户名" required>
               <NInput v-model:value="editingUser.username" placeholder="用户名">
                 <template #prefix>
@@ -592,7 +592,7 @@ function handleActionSelect(key: string, row: UserItem) {
             权限配置
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <NFormItem label="状态">
               <div class="flex items-center gap-3 py-2">
                 <NSwitch
@@ -911,12 +911,20 @@ function handleActionSelect(key: string, row: UserItem) {
 }
 
 /* 编辑弹窗 */
-.edit-modal :deep(.n-card__content) {
-  padding: 0;
+:global(.edit-modal .n-card-header) {
+  padding: 1.25rem 1.5rem 1rem;
+}
+
+:global(.edit-modal .n-card__content) {
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+:global(.edit-modal .n-card__footer) {
+  padding: 1rem 1.5rem 1.25rem;
 }
 
 .edit-modal-header {
-  padding: 1.5rem 1.5rem 0.5rem;
+  padding: 0 0 1.25rem;
   text-align: center;
 }
 
@@ -984,22 +992,46 @@ function handleActionSelect(key: string, row: UserItem) {
 }
 
 .edit-modal-form {
-  padding: 0.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
 .form-section {
-  margin-bottom: 1rem;
+  padding: 1rem 1.25rem;
 }
 
 .form-section-title {
   display: flex;
-  gap: 0.375rem;
+  gap: 0.5rem;
   align-items: center;
-  padding-bottom: 0.375rem;
-  margin-bottom: 0.625rem;
+  padding-bottom: 0.625rem;
+  margin-bottom: 0.875rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: hsl(var(--foreground));
   border-bottom: 1px solid hsl(var(--border));
+}
+
+@media (max-width: 640px) {
+  :global(.edit-modal .n-card-header) {
+    padding: 1rem 1rem 0.75rem;
+  }
+
+  :global(.edit-modal .n-card__content) {
+    padding: 1rem;
+  }
+
+  :global(.edit-modal .n-card__footer) {
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  .edit-modal-header {
+    padding-bottom: 1rem;
+  }
+
+  .form-section {
+    padding: 0.875rem 1rem;
+  }
 }
 </style>

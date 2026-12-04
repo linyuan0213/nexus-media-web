@@ -160,6 +160,7 @@ async function handleSearch() {
   searching.value = true;
 
   let sessionId = '';
+  let searchWord = detail.value.title || '';
   try {
     const anchorProvider = String(
       (detail.value as any).anchor_provider ||
@@ -169,8 +170,16 @@ async function handleSearch() {
     const anchorExternalId = String(
       (detail.value as any).anchor_external_id || '',
     );
+    const contentProfile = String((detail.value as any).content_profile || '');
+    const useContentId =
+      Boolean(anchorExternalId) &&
+      (anchorProvider === 'content_id' ||
+        anchorProvider === 'adult' ||
+        (contentProfile &&
+          !['anime', 'default', 'movie', 'tv'].includes(contentProfile)));
+    searchWord = useContentId ? anchorExternalId : detail.value.title;
     const resp: any = await webSearchApi({
-      search_word: detail.value.title,
+      search_word: searchWord,
       ...(anchorProvider && anchorExternalId
         ? {
             anchor_provider: anchorProvider,
@@ -192,7 +201,7 @@ async function handleSearch() {
   router.push({
     name: 'MediaSearch',
     query: {
-      s: detail.value.title || '',
+      s: searchWord || '',
       from: 'detail',
       ...(sessionId ? { session_id: sessionId } : {}),
       ...(detailProvider ? { metadata_source: detailProvider } : {}),

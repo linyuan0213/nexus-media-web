@@ -1,6 +1,7 @@
 export interface TorrentItem {
   id: string;
   seeders: number;
+  leechers?: number;
   enclosure: string;
   site: string;
   torrent_name: string;
@@ -9,36 +10,51 @@ export interface TorrentItem {
   uploadvalue: number;
   downloadvalue: number;
   size: string;
+  size_bytes?: number;
   respix: string;
   restype: string;
   reseffect: string;
   releasegroup: string;
   video_encode: string;
   labels: string[];
+  season_number: null | number;
+  episode_number: null | number;
+  episode_end: null | number;
+  season_label: string;
+  episode_label: string;
   seeds_season?: number;
   seeds_episode?: number;
   seeds_end_episode?: number;
 }
 
-export interface UniqueGroup {
-  unique_info: Record<string, any>;
-  torrent_list: TorrentItem[];
+export interface FacetPromo {
+  name: string;
+  value: string;
 }
 
-export interface GroupItem {
-  group_info: { respix: string; restype: string };
-  group_total: number;
-  group_torrents: Record<string, UniqueGroup>;
+export interface FacetNumberOption {
+  label: string;
+  number: number;
+}
+
+export interface SearchFacets {
+  episodes: FacetNumberOption[];
+  promos: FacetPromo[];
+  release_groups: string[];
+  resolutions: string[];
+  seasons: FacetNumberOption[];
+  sites: string[];
+  videos: string[];
 }
 
 export interface FilterState {
-  season: string[];
-  episode: string[];
-  site: string[];
-  releasegroup: string[];
+  episode: number[];
   free: string[];
-  video: string[];
+  releasegroup: string[];
   resolution: string[];
+  season: number[];
+  site: string[];
+  video: string[];
 }
 
 export interface SearchResult {
@@ -48,6 +64,7 @@ export interface SearchResult {
   type: string;
   type_key?: string;
   media_type_name?: string;
+  media_kind?: string;
   year: string;
   vote: string;
   content_profile?: string;
@@ -57,22 +74,16 @@ export interface SearchResult {
   anchor_external_id?: string;
   identity_id?: string;
   poster: string;
+  backdrop?: string;
+  image?: string;
   overview: string;
   fav: string;
   rssid: null | string;
   seeds_season?: null | number;
   seeds_episode?: null | number;
   seeds_end_episode?: null | number;
-  filter: {
-    episode?: string[];
-    free: Array<{ name: string; value: string }>;
-    releasegroup: string[];
-    resolution?: string[];
-    season?: string[];
-    site: string[];
-    video?: string[];
-  };
-  torrent_dict: Array<[string, Record<string, GroupItem>]>;
+  facets: SearchFacets;
+  torrents: TorrentItem[];
 }
 
 export interface SearchResultWithFilter extends SearchResult {

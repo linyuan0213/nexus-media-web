@@ -442,7 +442,7 @@ onMounted(() => {
       </div>
 
       <!-- 空状态 -->
-      <div v-else class="empty-state">
+      <div v-else class="apikey-empty-state empty-state">
         <div class="empty-icon">
           <IconifyIcon icon="lucide:key" class="size-8" />
         </div>
@@ -577,13 +577,16 @@ onMounted(() => {
       v-model:show="showLogsModal"
       :title="`使用记录 - ${selectedKeyName}`"
       preset="card"
-      class="max-"
+      class="usage-modal"
       :style="{ width: '900px', maxWidth: '95vw' }"
     >
       <NDataTable
+        class="usage-table"
         :columns="logColumns"
         :data="logs"
         :loading="logsLoading"
+        :bordered="false"
+        :scroll-x="680"
         size="small"
         striped
       />

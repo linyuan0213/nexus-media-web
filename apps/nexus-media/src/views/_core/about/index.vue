@@ -104,8 +104,8 @@ onMounted(fetchSystemInfo);
                 class="mt-2 text-sm"
                 style="color: hsl(var(--muted-foreground))"
               >
-                NAS
-                自动化工具，用于媒体管理、种子索引和下载编排。支持电影、电视剧、动漫的自动识别、重命名、硬链接和刮削。
+                自托管媒体自动化平台，可运行在 NAS、服务器、PC
+                或容器环境。用于媒体管理、种子索引、下载编排与自动刮削，支持电影、电视剧、动漫的自动识别、重命名和硬链接。
               </p>
               <div class="mt-3 flex gap-2">
                 <NButton

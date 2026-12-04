@@ -24,3 +24,18 @@ export function pickColors(count: number): string[] {
   }
   return colors;
 }
+
+/** 站点固定颜色：由站点名哈希决定，不随流量排名变化。 */
+export function siteColor(name: string, dark = false): string {
+  let hash = 2_166_136_261;
+  for (const ch of name) {
+    hash ^= ch.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 16_777_619);
+  }
+  hash >>>= 0;
+  const hue = (hash * 137.508) % 360;
+  const sat = 62 + ((hash >>> 8) % 14);
+  const light = dark ? 62 + ((hash >>> 16) % 10) : 42 + ((hash >>> 16) % 8);
+  // zrender emphasis 颜色提升依赖逗号分隔语法。
+  return `hsl(${hue.toFixed(1)}, ${sat}%, ${light}%)`;
+}
