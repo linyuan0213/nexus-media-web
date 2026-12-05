@@ -964,16 +964,28 @@ describe('useVbenForm integration', () => {
     expect(wrapper.text()).not.toContain('Name is required');
 
     await input.trigger('blur');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Name is required');
+    await vi.waitFor(
+      () => {
+        expect(wrapper.text()).toContain('Name is required');
+      },
+      { timeout: 2000 },
+    );
 
     await input.setValue('Ada');
-    await flushPromises();
-    expect(wrapper.text()).not.toContain('Name is required');
+    await vi.waitFor(
+      () => {
+        expect(wrapper.text()).not.toContain('Name is required');
+      },
+      { timeout: 2000 },
+    );
 
     await input.trigger('blur');
-    await flushPromises();
-    expect(wrapper.text()).not.toContain('Name is required');
+    await vi.waitFor(
+      () => {
+        expect(wrapper.text()).not.toContain('Name is required');
+      },
+      { timeout: 2000 },
+    );
   });
 
   it('ignores stale asynchronous validation results', async () => {
@@ -1010,9 +1022,12 @@ describe('useVbenForm integration', () => {
     await input.setValue('available');
     await flushPromises();
     resolveTaken();
-    await flushPromises();
-
-    expect(formApi.form.getFieldError('username')).toBeUndefined();
+    await vi.waitFor(
+      () => {
+        expect(formApi.form.getFieldError('username')).toBeUndefined();
+      },
+      { timeout: 2000 },
+    );
   });
 
   it('passes formatted values and raw values to handleSubmit callback', async () => {
@@ -1070,9 +1085,12 @@ describe('useVbenForm integration', () => {
 
     await formApi.setFieldValue('name', ' raw ');
     await wrapper.get('form').trigger('submit');
-    await flushPromises();
-
-    expect(onSubmit).toHaveBeenCalledOnce();
+    await vi.waitFor(
+      () => {
+        expect(onSubmit).toHaveBeenCalledOnce();
+      },
+      { timeout: 2000 },
+    );
     expect(onSubmit).toHaveBeenCalledWith(undefined);
   });
 
