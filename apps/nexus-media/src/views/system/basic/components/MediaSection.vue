@@ -39,6 +39,11 @@ const metadataPolicies = [
   { label: 'Bangumi 优先', value: 'bangumi_primary' },
 ];
 
+const animeMetadataPolicies = [
+  { label: '跟随默认策略', value: '' },
+  ...metadataPolicies,
+];
+
 const downloadOrders = [
   { label: '默认', value: '' },
   { label: '站点优先', value: 'site' },
@@ -116,6 +121,25 @@ const downloadOrders = [
               "
             />
             <template #feedback> 未指定时生效，订阅策略优先 </template>
+          </NFormItem>
+        </NGridItem>
+        <NGridItem span="1">
+          <NFormItem label="动漫类识别源">
+            <NSelect
+              :value="config['media.metadata_policy_by_profile.anime'] ?? ''"
+              :options="animeMetadataPolicies"
+              @update:value="
+                (v) =>
+                  emit(
+                    'updateConfig',
+                    'media.metadata_policy_by_profile.anime',
+                    v,
+                  )
+              "
+            />
+            <template #feedback>
+              留空跟随全局默认；已有锚点或订阅策略优先
+            </template>
           </NFormItem>
         </NGridItem>
         <NGridItem span="1">
