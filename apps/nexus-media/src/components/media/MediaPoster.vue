@@ -7,7 +7,7 @@
  */
 import { computed, onUnmounted, ref, watch } from 'vue';
 
-import { fallbackImage } from '#/utils/image';
+import { fallbackImage, withImageServerId } from '#/utils/image';
 import {
   resolveMediaPoster,
   resolveMediaPosterPosition,
@@ -24,6 +24,7 @@ interface Props {
   /** 显式位置优先于内容画像配置 */
   position?: string;
   src?: null | string;
+  serverId?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -36,6 +37,7 @@ const props = withDefaults(defineProps<Props>(), {
   lazy: true,
   position: '',
   src: '',
+  serverId: undefined,
 });
 
 const failed = ref(false);
@@ -60,6 +62,7 @@ watch(
     props.contentProfile,
     props.contentId,
     props.contentCategory,
+    props.serverId,
   ],
   () => {
     failed.value = false;
@@ -67,12 +70,15 @@ watch(
 );
 
 const resolved = computed(() => {
-  revision.value;
+  void revision.value;
   if (failed.value || !props.src) return props.fallback || fallbackImage;
-  return resolveMediaPoster(props.src, props.contentProfile, {
-    category: props.contentCategory,
-    contentId: props.contentId,
-  });
+  return withImageServerId(
+    resolveMediaPoster(props.src, props.contentProfile, {
+      category: props.contentCategory,
+      contentId: props.contentId,
+    }),
+    props.serverId,
+  );
 });
 
 const objectPosition = computed(

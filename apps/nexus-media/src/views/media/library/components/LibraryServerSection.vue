@@ -95,6 +95,7 @@ const emit = defineEmits<{
           :image="library.image"
           :image-list="library.image_list"
           :href="library.link"
+          :server-id="section.server_id"
         />
       </div>
       <NEmpty v-else size="small" description="当前实例暂无媒体库" />
@@ -115,6 +116,7 @@ const emit = defineEmits<{
           type-label="继续观看"
           :percent="media.percent"
           :href="media.link"
+          :server-id="section.server_id"
         />
       </div>
     </section>
@@ -132,6 +134,7 @@ const emit = defineEmits<{
           :image="media.image"
           :type="media.type"
           :href="media.link"
+          :server-id="section.server_id"
         />
       </div>
     </section>

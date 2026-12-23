@@ -10,6 +10,7 @@ interface LatestItem {
   image?: string;
   link?: string;
   name: string;
+  server_id?: number;
   type?: string;
   content_profile?: string;
 }
@@ -41,6 +42,7 @@ function openLink(link?: string) {
           v-if="item.image"
           :src="item.image"
           :content-profile="item.content_profile"
+          :server-id="item.server_id"
           :alt="item.name"
           class="h-full w-full transition-transform duration-300 group-hover:scale-105"
         />

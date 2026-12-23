@@ -3,17 +3,21 @@ import { computed } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
+import { withImageServerId } from '#/utils/image';
+
 interface Props {
   name: string;
   image?: string;
   imageList?: string[];
   href?: string;
+  serverId?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   href: '#',
   image: '',
   imageList: () => [],
+  serverId: undefined,
 });
 
 const hasCollage = computed(() => props.imageList.length >= 2);
@@ -39,8 +43,12 @@ function replaceLocalhost(url?: string) {
   return url;
 }
 
+function imageUrl(url?: string) {
+  return replaceLocalhost(withImageServerId(url, props.serverId));
+}
+
 function singleImage() {
-  return props.image || props.imageList[0] || '';
+  return imageUrl(props.image || props.imageList[0] || '');
 }
 </script>
 
@@ -62,7 +70,7 @@ function singleImage() {
           <img
             v-for="(url, i) in collageImages"
             :key="i"
-            :src="replaceLocalhost(url)"
+            :src="imageUrl(url)"
             class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
             :alt="`${name}-${i + 1}`"

@@ -1,5 +1,9 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
+
 import { IconifyIcon } from '@vben/icons';
+
+import { withImageServerId } from '#/utils/image';
 
 interface Props {
   title: string;
@@ -8,14 +12,16 @@ interface Props {
   typeLabel?: string;
   percent?: number;
   href?: string;
+  serverId?: number;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   href: '#',
   image: '',
   percent: undefined,
   type: '',
   typeLabel: '',
+  serverId: undefined,
 });
 
 function replaceLocalhost(url?: string) {
@@ -34,6 +40,10 @@ function replaceLocalhost(url?: string) {
   }
   return url;
 }
+
+const imageUrl = computed(() =>
+  replaceLocalhost(withImageServerId(props.image, props.serverId)),
+);
 </script>
 
 <template>
@@ -45,14 +55,14 @@ function replaceLocalhost(url?: string) {
   >
     <div class="relative aspect-[2/3] overflow-hidden">
       <img
-        v-if="image"
-        :src="image"
+        v-if="imageUrl"
+        :src="imageUrl"
         class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         :alt="title"
         @error="($event.target as HTMLImageElement).style.display = 'none'"
       />
       <div
-        v-if="!image"
+        v-if="!imageUrl"
         class="flex h-full w-full flex-col items-center justify-center gap-2"
         style="background: hsl(var(--muted))"
       >

@@ -53,6 +53,22 @@ export function getImgUrl(src?: null | string): string {
 }
 
 /**
+ * 为媒体库代理图片补充 server_id，确保后端按实例读取鉴权图片。
+ * 仅处理 /img/library/，避免影响其它图片代理来源。
+ */
+export function withImageServerId(
+  src?: null | string,
+  serverId?: null | number,
+): string {
+  if (!src) return '';
+  if (serverId === null || serverId === undefined) return src;
+  if (!src.startsWith('/img/library/')) return src;
+  if (/[?&]server_id=/.test(src)) return src;
+  const separator = src.includes('?') ? '&' : '?';
+  return `${src}${separator}server_id=${encodeURIComponent(String(serverId))}`;
+}
+
+/**
  * 图片加载失败时切换到默认占位图
  */
 export function handleImageError(e: Event) {
