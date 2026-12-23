@@ -4,12 +4,14 @@ import { IconifyIcon } from '@vben/icons';
 import { NEmpty } from 'naive-ui';
 
 import MediaPoster from '#/components/media/MediaPoster.vue';
+import { resolveMediaServerUrl } from '#/utils/media-server';
 
 interface LatestItem {
   id: number | string;
   image?: string;
   link?: string;
   name: string;
+  server_id?: number;
   type?: string;
   content_profile?: string;
 }
@@ -21,7 +23,8 @@ interface Props {
 defineProps<Props>();
 
 function openLink(link?: string) {
-  if (link) window.open(link, '_blank', 'noopener');
+  const url = resolveMediaServerUrl(link);
+  if (url) window.open(url, '_blank', 'noopener');
 }
 </script>
 
@@ -41,6 +44,7 @@ function openLink(link?: string) {
           v-if="item.image"
           :src="item.image"
           :content-profile="item.content_profile"
+          :server-id="item.server_id"
           :alt="item.name"
           class="h-full w-full transition-transform duration-300 group-hover:scale-105"
         />

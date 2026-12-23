@@ -14,7 +14,7 @@ import {
   mkdirApi,
   moveFilesApi,
   nameTestApi,
-  scrapMediaPathApi,
+  scrapMediaPathsApi,
   uploadFileApi,
 } from '#/api/modules/media';
 import {
@@ -22,6 +22,7 @@ import {
   manualTransferUdfApi,
   renameFileApi,
 } from '#/api/modules/sync';
+import { collectScrapablePaths } from '#/utils/media-file';
 import { useAppNotification } from '#/utils/notify';
 
 interface ActionsDeps {
@@ -206,11 +207,14 @@ export function useFileActions(deps: ActionsDeps) {
   }
 
   async function handleScrap(items: FileItem[]) {
+    const paths = collectScrapablePaths(items);
+    if (paths.length === 0) {
+      notification.warning('未选择可刮削的视频文件');
+      return;
+    }
     try {
-      for (const item of items) {
-        await scrapMediaPathApi(item.path, deps.getBackendId());
-      }
-      notification.success('刮削任务已提交');
+      await scrapMediaPathsApi(paths, deps.getBackendId());
+      notification.success(`已提交 ${paths.length} 个刮削任务`);
     } catch (error: any) {
       notification.error('刮削失败', { description: error?.message || '' });
     }

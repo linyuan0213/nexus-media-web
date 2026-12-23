@@ -37,6 +37,7 @@ import {
   getLifecycleStatsApi,
   identifyLifecycleApi,
   pauseLifecycleApi,
+  rescrapeLifecycleApi,
   resumeLifecycleApi,
   retryLifecycleApi,
 } from '#/api/modules/lifecycle';
@@ -333,7 +334,7 @@ const actionConfig = computed(() => {
     if (failed) {
       return {
         primary: '重新刮削',
-        primaryMode: 'retry',
+        primaryMode: 'rescrape',
         danger: '取消刮削',
         identify: '修改识别',
       };
@@ -341,7 +342,7 @@ const actionConfig = computed(() => {
     if (stage === 'scraped') {
       return {
         primary: '重新刮削',
-        primaryMode: 'retry',
+        primaryMode: 'rescrape',
         danger: '',
         identify: '修改识别',
       };
@@ -357,7 +358,7 @@ const actionConfig = computed(() => {
   if (stage === 'in_library') {
     return {
       primary: '重新刮削',
-      primaryMode: 'retry',
+      primaryMode: 'rescrape',
       danger: '',
       identify: '修改识别',
     };
@@ -913,6 +914,12 @@ async function runPrimaryAction() {
     } else if (mode === 'resume') {
       await resumeLifecycleApi(selected.value.identity_id, params);
       message.success('下载已继续');
+    } else if (mode === 'rescrape') {
+      const result = await rescrapeLifecycleApi(
+        selected.value.identity_id,
+        params,
+      );
+      message.success(result?.message || '已提交重新刮削');
     } else {
       await retryLifecycleApi(selected.value.identity_id, params);
       message.success('已重新提交任务');
@@ -920,9 +927,11 @@ async function runPrimaryAction() {
     await fetchData();
     await refreshDetail();
   } catch (error: any) {
-    message.error(
-      error?.response?.data?.detail || error?.message || '重试失败',
-    );
+    if (mode !== 'rescrape') {
+      message.error(
+        error?.response?.data?.detail || error?.message || '重试失败',
+      );
+    }
   } finally {
     actionLoading.value = false;
   }
