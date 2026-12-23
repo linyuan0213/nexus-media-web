@@ -660,6 +660,14 @@ export async function scrapMediaPathApi(path: string, backendId?: string) {
   });
 }
 
+/** 批量刮削路径 */
+export async function scrapMediaPathsApi(paths: string[], backendId?: string) {
+  return requestClient.post('/media/scrap', {
+    paths,
+    backend_id: backendId || 'local',
+  });
+}
+
 /** 下载字幕 */
 export async function downloadSubtitleApi(path: string, name: string) {
   return requestClient.post('/media/subtitle/download', { path, name });

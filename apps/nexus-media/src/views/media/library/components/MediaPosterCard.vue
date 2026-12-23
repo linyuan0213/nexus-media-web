@@ -1,5 +1,10 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
+
 import { IconifyIcon } from '@vben/icons';
+
+import { withImageServerId } from '#/utils/image';
+import { resolveMediaServerUrl } from '#/utils/media-server';
 
 interface Props {
   title: string;
@@ -8,51 +13,40 @@ interface Props {
   typeLabel?: string;
   percent?: number;
   href?: string;
+  serverId?: number;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   href: '#',
   image: '',
   percent: undefined,
   type: '',
   typeLabel: '',
+  serverId: undefined,
 });
 
-function replaceLocalhost(url?: string) {
-  if (!url) return '';
-  if (
-    url.startsWith('http://127.0.0.1') ||
-    url.startsWith('https://127.0.0.1')
-  ) {
-    return url.replace(/127\.0\.0\.1:\d+/, window.location.host);
-  }
-  if (
-    url.startsWith('http://localhost') ||
-    url.startsWith('https://localhost')
-  ) {
-    return url.replace(/localhost:\d+/, window.location.host);
-  }
-  return url;
-}
+const imageUrl = computed(() =>
+  resolveMediaServerUrl(withImageServerId(props.image, props.serverId)),
+);
 </script>
 
 <template>
   <a
-    :href="replaceLocalhost(href)"
+    :href="resolveMediaServerUrl(href)"
     target="_blank"
     class="group relative block w-[140px] shrink-0 overflow-hidden rounded-xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:w-[160px] lg:w-[180px]"
     style="background: hsl(var(--card)); border-color: hsl(var(--border))"
   >
     <div class="relative aspect-[2/3] overflow-hidden">
       <img
-        v-if="image"
-        :src="image"
+        v-if="imageUrl"
+        :src="imageUrl"
         class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         :alt="title"
         @error="($event.target as HTMLImageElement).style.display = 'none'"
       />
       <div
-        v-if="!image"
+        v-if="!imageUrl"
         class="flex h-full w-full flex-col items-center justify-center gap-2"
         style="background: hsl(var(--muted))"
       >

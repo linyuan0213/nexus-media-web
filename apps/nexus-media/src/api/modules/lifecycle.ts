@@ -116,6 +116,19 @@ export async function retryLifecycleApi(
   });
 }
 
+export async function rescrapeLifecycleApi(
+  identityId: string,
+  params: { episode?: number; season?: number } = {},
+) {
+  return requestClient.post<{
+    action: string;
+    backend_id?: string;
+    message?: string;
+  }>(`/media/lifecycle/${encodeURIComponent(identityId)}/rescrape`, undefined, {
+    params,
+  });
+}
+
 export async function cancelLifecycleApi(
   identityId: string,
   params: { episode?: number; season?: number } = {},
