@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { IconifyIcon } from '@vben/icons';
 
 import { withImageServerId } from '#/utils/image';
+import { resolveMediaServerUrl } from '#/utils/media-server';
 
 interface Props {
   title: string;
@@ -24,31 +25,14 @@ const props = withDefaults(defineProps<Props>(), {
   serverId: undefined,
 });
 
-function replaceLocalhost(url?: string) {
-  if (!url) return '';
-  if (
-    url.startsWith('http://127.0.0.1') ||
-    url.startsWith('https://127.0.0.1')
-  ) {
-    return url.replace(/127\.0\.0\.1:\d+/, window.location.host);
-  }
-  if (
-    url.startsWith('http://localhost') ||
-    url.startsWith('https://localhost')
-  ) {
-    return url.replace(/localhost:\d+/, window.location.host);
-  }
-  return url;
-}
-
 const imageUrl = computed(() =>
-  replaceLocalhost(withImageServerId(props.image, props.serverId)),
+  resolveMediaServerUrl(withImageServerId(props.image, props.serverId)),
 );
 </script>
 
 <template>
   <a
-    :href="replaceLocalhost(href)"
+    :href="resolveMediaServerUrl(href)"
     target="_blank"
     class="group relative block w-[140px] shrink-0 overflow-hidden rounded-xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:w-[160px] lg:w-[180px]"
     style="background: hsl(var(--card)); border-color: hsl(var(--border))"

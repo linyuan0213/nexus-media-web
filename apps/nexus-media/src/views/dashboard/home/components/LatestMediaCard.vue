@@ -4,6 +4,7 @@ import { IconifyIcon } from '@vben/icons';
 import { NEmpty } from 'naive-ui';
 
 import MediaPoster from '#/components/media/MediaPoster.vue';
+import { resolveMediaServerUrl } from '#/utils/media-server';
 
 interface LatestItem {
   id: number | string;
@@ -22,7 +23,8 @@ interface Props {
 defineProps<Props>();
 
 function openLink(link?: string) {
-  if (link) window.open(link, '_blank', 'noopener');
+  const url = resolveMediaServerUrl(link);
+  if (url) window.open(url, '_blank', 'noopener');
 }
 </script>
 

@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { IconifyIcon } from '@vben/icons';
 
 import { withImageServerId } from '#/utils/image';
+import { resolveMediaServerUrl } from '#/utils/media-server';
 
 interface Props {
   name: string;
@@ -26,25 +27,8 @@ const collageImages = computed(() => props.imageList.slice(0, 3));
 
 const collageCols = computed(() => Math.min(props.imageList.length, 3));
 
-function replaceLocalhost(url?: string) {
-  if (!url) return '';
-  if (
-    url.startsWith('http://127.0.0.1') ||
-    url.startsWith('https://127.0.0.1')
-  ) {
-    return url.replace(/127\.0\.0\.1:\d+/, window.location.host);
-  }
-  if (
-    url.startsWith('http://localhost') ||
-    url.startsWith('https://localhost')
-  ) {
-    return url.replace(/localhost:\d+/, window.location.host);
-  }
-  return url;
-}
-
 function imageUrl(url?: string) {
-  return replaceLocalhost(withImageServerId(url, props.serverId));
+  return resolveMediaServerUrl(withImageServerId(url, props.serverId));
 }
 
 function singleImage() {
@@ -54,7 +38,7 @@ function singleImage() {
 
 <template>
   <a
-    :href="replaceLocalhost(href)"
+    :href="resolveMediaServerUrl(href)"
     target="_blank"
     class="group relative block overflow-hidden rounded-xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
     style="background: hsl(var(--card)); border-color: hsl(var(--border))"
