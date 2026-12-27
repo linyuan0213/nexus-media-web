@@ -140,7 +140,11 @@ function sortIcon(key: SortKey) {
             class="size-5 file-row-icon"
             :style="{ color: getFileIconColor(item) }"
           />
-          <NTooltip trigger="hover">
+          <NTooltip
+            trigger="hover"
+            style="max-width: min(420px, calc(100vw - 24px))"
+            content-style="overflow-wrap: anywhere"
+          >
             <template #trigger>
               <span class="file-row-name truncate">{{ item.name }}</span>
             </template>
