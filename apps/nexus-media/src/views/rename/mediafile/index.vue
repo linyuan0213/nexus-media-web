@@ -106,6 +106,16 @@ function toggleSort(key: SortKey) {
   }
 }
 
+function setSortKey(key: SortKey) {
+  if (sortKey.value === key) return;
+  sortKey.value = key;
+  sortOrder.value = key === 'mtime' ? 'desc' : 'asc';
+}
+
+function toggleSortOrder() {
+  sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';
+}
+
 watch(
   () => nav.dirList.value,
   (items) => selection.pruneSelection(items),
@@ -310,6 +320,8 @@ onMounted(() => nav.init());
           v-model:view-mode="viewMode"
           v-model:search-keyword="searchKeyword"
           v-model:search-scope="searchScope"
+          :sort-key="sortKey"
+          :sort-order="sortOrder"
           :is-mobile="isMobile"
           @back="nav.goBack"
           @forward="nav.goForward"
@@ -317,6 +329,8 @@ onMounted(() => nav.init());
           @refresh="nav.refresh"
           @navigate="nav.navigateTo"
           @search-enter="handleSearchEnter"
+          @sort-change="setSortKey"
+          @toggle-sort-order="toggleSortOrder"
           @open-nav="navDrawerShow = true"
           @mkdir="actions.dispatch('mkdir', [])"
           @upload="triggerUpload"
