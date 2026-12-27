@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
+import { useMediaQuery } from '@vueuse/core';
 import {
   NButton,
   NCard,
@@ -88,6 +89,8 @@ const form = ref<TransferFormData>({
   episode_part: '',
   episode_offset: '',
 });
+
+const isMobile = useMediaQuery('(max-width: 767px)');
 
 watch(
   () => props.show,
@@ -373,8 +376,8 @@ function selectTmdbMedia(media: any) {
       segmented
       @update:show="handleClose"
     >
-      <NForm label-placement="left" label-width="80">
-        <div class="grid grid-cols-2 gap-3">
+      <NForm :label-placement="isMobile ? 'top' : 'left'" label-width="80">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NFormItem label="源后端">
             <NSelect
               v-model:value="form.src_backend_id"
@@ -431,7 +434,7 @@ function selectTmdbMedia(media: any) {
             </template>
           </NInput>
         </NFormItem>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NFormItem label="转移方式">
             <NSelect
               v-model:value="form.syncmod"
