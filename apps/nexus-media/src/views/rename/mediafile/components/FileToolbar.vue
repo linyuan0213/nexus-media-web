@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { SearchScope, ViewMode } from '../types';
+import type { SearchScope, SortKey, SortOrder, ViewMode } from '../types';
 
 import { nextTick, ref } from 'vue';
 
@@ -30,6 +30,8 @@ interface Props {
   viewMode: ViewMode;
   searchKeyword: string;
   searchScope: SearchScope;
+  sortKey: SortKey;
+  sortOrder: SortOrder;
   isMobile?: boolean;
 }
 
@@ -45,6 +47,8 @@ const emit = defineEmits<{
   openNav: [];
   refresh: [];
   searchEnter: [];
+  sortChange: [key: SortKey];
+  toggleSortOrder: [];
   up: [];
   'update:searchKeyword': [value: string];
   'update:searchScope': [value: SearchScope];
@@ -61,6 +65,12 @@ const moreOptions = [
   { label: '新建目录', key: 'mkdir' },
   { label: '上传文件', key: 'upload' },
   { label: '刷新', key: 'refresh' },
+];
+
+const sortKeyOptions: Array<{ label: string; value: SortKey }> = [
+  { label: '名称', value: 'name' },
+  { label: '大小', value: 'size' },
+  { label: '修改时间', value: 'mtime' },
 ];
 
 const editingPath = ref(false);
@@ -294,6 +304,34 @@ function handleMore(key: string) {
         </NButton>
       </NDropdown>
     </div>
+
+    <div v-if="isMobile" class="mobile-sort-row">
+      <span class="mobile-sort-label">排序</span>
+      <NSelect
+        :value="sortKey"
+        :options="sortKeyOptions"
+        size="small"
+        class="mobile-sort-select"
+        aria-label="排序字段"
+        @update:value="(value: SortKey) => emit('sortChange', value)"
+      />
+      <NButton
+        size="small"
+        secondary
+        :aria-label="sortOrder === 'asc' ? '切换为降序' : '切换为升序'"
+        @click="emit('toggleSortOrder')"
+      >
+        <template #icon>
+          <IconifyIcon
+            :icon="
+              sortOrder === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down'
+            "
+            class="size-4"
+          />
+        </template>
+        {{ sortOrder === 'asc' ? '升序' : '降序' }}
+      </NButton>
+    </div>
   </div>
 </template>
 
@@ -378,6 +416,26 @@ function handleMore(key: string) {
 
 .toolbar-search :deep(.n-input) {
   width: 200px;
+}
+
+.mobile-sort-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding-top: 0.375rem;
+  margin-top: 0.375rem;
+  border-top: 1px solid hsl(var(--border) / 60%);
+}
+
+.mobile-sort-label {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.mobile-sort-select {
+  flex: 1;
+  min-width: 0;
 }
 
 @media (max-width: 767px) {
