@@ -98,6 +98,7 @@ export const SECTION_FIELD_KEYS: Record<SectionKey, string[]> = {
     'media.tmdb_language',
     'media.metadata_default_policy',
     'media.metadata_policy_by_profile.anime',
+    'media.title_model_enabled',
     'app.tmdb_image_url',
     'pt.download_order',
     'media.min_filesize',

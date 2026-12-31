@@ -143,6 +143,19 @@ const downloadOrders = [
           </NFormItem>
         </NGridItem>
         <NGridItem span="1">
+          <NFormItem label="本地标题识别模型">
+            <NSwitch
+              :value="config['media.title_model_enabled'] ?? true"
+              @update:value="
+                (v) => emit('updateConfig', 'media.title_model_enabled', v)
+              "
+            />
+            <template #feedback>
+              使用内置 ONNX 模型辅助识别，关闭后回退规则解析；默认开启
+            </template>
+          </NFormItem>
+        </NGridItem>
+        <NGridItem span="1">
           <NFormItem label="TMDB图片代理">
             <NInput
               :value="config['app.tmdb_image_url']"
